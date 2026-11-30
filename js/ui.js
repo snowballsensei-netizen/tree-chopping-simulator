@@ -167,6 +167,7 @@
     coffeeBtn = iconBtn('coffee', ICONS.coffee, () => { const s = S(); if (s.canCoffee && s.canCoffee()) s.startCoffee(); }, '<span class="ib-wipe"></span><span class="ib-time outlined outlined-sm"></span>');
     coffeeWipe = coffeeBtn.querySelector('.ib-wipe'); coffeeTime = coffeeBtn.querySelector('.ib-time');
     iconBtn('rebirth', ICONS.sprout, () => toggle('rebirth'));
+    iconBtn('settings', ICONS.settings, () => toggle('settings'));   // also Esc; phones/tablets have no Esc key
 
     // outfit buttons
     const ob = el('div', null, null, layer); ob.id = 'outfit-btns'; root.push(ob);
