@@ -324,3 +324,8 @@
 .ao-name{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ao-val{font-size:13px;color:#555;white-space:nowrap}
 .ao-empty{font-size:14px;color:#777;padding:2px 6px}
+
+/* language select (js/i18n.js): Settings row + title menu */
+.lang-sel{font-family:var(--font);font-size:17px;color:var(--ink);background:#fff;border:3px solid var(--ink);border-radius:10px;padding:1px 6px;
+  max-width:9.5em;cursor:pointer;-webkit-text-stroke:0;text-transform:none;letter-spacing:0;outline:none}
+.lang-sel option{font-family:'Patrick Hand SC','Jua','M PLUS Rounded 1c','Malgun Gothic','Meiryo',sans-serif}

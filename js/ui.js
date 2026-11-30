@@ -162,7 +162,7 @@
 
     // icon column
     const col = el('div', null, null, layer); col.id = 'icon-col'; root.push(col);
-    const iconBtn = (name, icon, fn, extra) => { const b = el('button', 'icon-btn ' + name, '<span class="ib-icon">' + icon + '</span>' + (extra || ''), col); b.title = name; b.addEventListener('click', fn); return b; };
+    const iconBtn = (name, icon, fn, extra) => { const b = el('button', 'icon-btn ' + name, '<span class="ib-icon">' + icon + '</span>' + (extra || ''), col); b.title = name; b.dataset.k = name; b.addEventListener('click', fn); return b; };
     const ab = iconBtn('achievements', ICONS.trophy, () => toggle('achievements'), '<span class="ib-count outlined outlined-sm">0/0</span>');
     achBtnCount = ab.querySelector('.ib-count');
     coffeeBtn = iconBtn('coffee', ICONS.coffee, () => { const s = S(); if (s.canCoffee && s.canCoffee()) s.startCoffee(); }, '<span class="ib-wipe"></span><span class="ib-time outlined outlined-sm"></span>');
@@ -269,7 +269,7 @@
     if (p === 'settings') syncSettings();
     if (p === 'outfit') buildOutfit();
     body.scrollTop = 0;
-    document.querySelectorAll('#icon-col .icon-btn').forEach(b => b.classList.toggle('active', b.title === p));
+    document.querySelectorAll('#icon-col .icon-btn').forEach(b => b.classList.toggle('active', b.dataset.k === p));
   }
 
   /* ---------- sounds ---------- */
@@ -430,6 +430,7 @@
       '<label class="set-row outlined outlined-sm">SFX<input type="range" min="0" max="1" step="0.05" data-k="sfx"></label>' +
       '<div class="set-row outlined outlined-sm">GRAPHICS<span class="seg" data-k="graphics"><button data-v="low">LOW</button><button data-v="high">HIGH</button></span></div>' +
       '<div class="set-row outlined outlined-sm">NUMBERS<span class="seg" data-k="numberFormat"><button data-v="short">1.2K</button><button data-v="scientific">1.2E3</button></span></div>' +
+      '<div class="set-row outlined outlined-sm lang-row">LANGUAGE<span class="lang-slot"></span></div>' +
       '<div class="ctl-box"><div class="sec-title outlined">CONTROLS</div>' +
         '<div class="set-row outlined outlined-sm">CHOP<button class="bind-btn" data-i="0"></button></div>' +
         '<div class="set-row outlined outlined-sm">CHOP<button class="bind-btn" data-i="1"></button></div>' +
@@ -450,6 +451,7 @@
         '<div class="set-btns"><button class="btn b-announce">SEND TO EVERYONE</button></div>' +
         '<div class="ann-msg outlined outlined-sm"></div></div>' +
       '<div class="set-btns"><button class="btn b-switch">SWITCH PROFILE</button><button class="btn red b-logout">LOG OUT</button></div>';
+    if (TCS.i18n) p.querySelector('.lang-slot').appendChild(TCS.i18n.select());   // js/i18n.js: per-device language
     st.ranges = p.querySelectorAll('input[type=range]');
     st.segs = p.querySelectorAll('.seg');
     st.box = p.querySelector('.save-box'); st.msg = p.querySelector('.save-msg');

@@ -48,6 +48,7 @@
     root.className = 'passthrough';
     root.innerHTML = `<div class="menu-vignette"></div><div class="menu-online card-panel" aria-live="off"><i class="online-dot"></i><b class="online-n">0</b> <span><span class="online-pl">players </span>online</span></div><div class="season-cd card-panel"><div class="sc-title outlined">SEASON 1</div><div class="sc-time"></div><div class="sc-sub"></div></div><div class="menu-col"><div class="menu-logo">${LOGO_SVG}</div><div class="menu-panel card-panel" role="dialog"></div></div>`;
     document.getElementById('ui-layer').appendChild(root);
+    if (TCS.i18n){ const lg = document.createElement('label'); lg.className = 'menu-lang card-panel'; lg.innerHTML = '<span class="ml-ic" aria-hidden="true">🌐</span>'; lg.appendChild(TCS.i18n.select()); root.appendChild(lg); }   // language (js/i18n.js)
     logo = root.querySelector('.menu-logo');
     panel = root.querySelector('.menu-panel');
     panel.addEventListener('pointerdown', e => e.stopPropagation());
