@@ -347,6 +347,8 @@
     scheduler();
   }
   function playTrack(name){
+    // Shadow Realm (Season 1): every stage plays the mysterious crystal-cavern theme
+    if (/^stage\d$/.test(name) && TCS.state && TCS.state.loaded && TCS.state.dim && TCS.state.dim() === 2) name = 'stage6';
     if (!TRACKS[name]) return;
     curTrack = name; musicWanted = true;
     if (ready()) switchTo(name);

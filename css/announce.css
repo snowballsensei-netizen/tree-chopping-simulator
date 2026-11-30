@@ -10,3 +10,30 @@
 .an-txt{font-size:21px;line-height:1.1;color:var(--ink);overflow-wrap:anywhere}
 .an-x{flex:0 0 auto;align-self:flex-start;border:0;background:none;font-size:16px;color:#777;cursor:pointer;padding:0 2px}
 @media (max-width:599px){ .an-txt{font-size:17px} .an-ic{flex-basis:32px;width:32px;height:32px} }
+
+/* polls (js/poll.js): player card + admin results */
+#poll-card{position:absolute;left:50%;top:calc(var(--gap) + 70px);transform:translateX(-50%);z-index:87;width:min(340px,calc(100vw - 16px));display:flex;flex-direction:column;gap:5px;
+  padding:8px 10px 10px;border-radius:14px;border-width:3px;pointer-events:auto;animation:qsPop .3s cubic-bezier(.3,1.5,.6,1)}
+.pl-head{display:flex;align-items:center;gap:6px;font-size:19px}
+.pl-ic{width:24px;height:24px}.pl-ic svg{width:100%;height:100%}
+.pl-left{margin-left:auto;font-size:13px;color:#777}
+.pl-x{border:0;background:none;font-size:15px;color:#777;cursor:pointer;padding:0 2px}
+.pl-q{font-size:19px;line-height:1.15;color:var(--ink);overflow-wrap:anywhere}
+.pl-opt{position:relative;display:flex;align-items:center;gap:6px;width:100%;font-family:var(--font);font-size:17px;text-align:left;padding:5px 10px;border:3px solid var(--ink);
+  border-radius:10px;background:#fff;color:var(--ink);overflow:hidden;cursor:pointer}
+button.pl-opt:hover{background:#eef6ff}
+.pl-opt.res{cursor:default}
+.pl-opt.res b{position:absolute;left:0;top:0;bottom:0;background:#cdeeff;transition:width .6s ease}
+.pl-opt.res.mine b{background:#bdf0a8}
+.pl-opt.res span,.pl-opt.res em{position:relative}
+.pl-opt.res em{margin-left:auto;font-style:normal;font-size:14px}
+.pl-msg{font-size:13px;color:#777;text-align:center}
+.pl-msg:empty{display:none}
+.adm-poll{display:flex;flex-direction:column;gap:5px}
+.adm-poll input,.adm-poll select{width:100%;border:3px solid var(--ink);border-radius:10px;padding:5px 8px;font-family:var(--font);font-size:16px;background:#fff;color:var(--ink);user-select:text;-webkit-user-select:text}
+.adm-poll .adm-row select{flex:0 1 130px;width:auto}
+.adm-poll .b-poll,.adm-poll .b-pollend{font-size:18px;padding:5px 8px}
+.adm-poll .b-poll{flex:1 1 auto}
+.poll-res{display:flex;flex-direction:column;gap:4px}
+.pr-q{font-size:16px;color:var(--ink)}
+.pr-q small{color:#777}

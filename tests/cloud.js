@@ -187,6 +187,22 @@ const benign = t => /fonts\.(googleapis|gstatic)\.com|ERR_INTERNET|permission|PE
     }, uidZ);
     check('rules deny non-admin access', ['readOther', 'groupQuery', 'grant', 'grantAcorns', 'takeFromOther', 'grantRebirths', 'claimName', 'writeOther'].every(k => denied[k] === 'permission-denied') && denied.readOwn === 'allowed', denied);
 
+    // ---- Season 1 rules: Shadow Realm save slots 3-5 are allowed, 6 is not; before the season the Shadow Realm board is closed
+    const season = await B.page.evaluate(async () => {
+      const F = TCS.fb.F, db = F.getFirestore(TCS.fb.app), uid = TCS.cloud.uid, out = {};
+      const slot = n => ({ uid, username: TCS.cloud.username, usernameLower: TCS.cloud.username.toLowerCase(), slot: n, lastSaved: Date.now(), profileName: 'S',
+        wood: 0, lifetimeWood: 0, rebirths: 0, speciesIndex: 0, playTime: 0, data: '{}' });
+      const t = async (k, fn) => { try { await fn(); out[k] = 'allowed'; } catch (e) { out[k] = e.code || e.message; } };
+      await t('slot3', () => F.setDoc(F.doc(db, 'users', uid, 'slots', '3'), slot(3)));
+      await t('slot6', () => F.setDoc(F.doc(db, 'users', uid, 'slots', '6'), slot(6)));
+      await t('board2', () => F.setDoc(F.doc(db, 'leaderboard2', uid), { username: TCS.cloud.username, wins: 0, logs: 1, rebirths: 0, acorns: 0, at: F.serverTimestamp() }));
+      await t('board1', () => TCS.leaderboard.push(true).then(ok => { if (!ok) throw new Error('push failed'); }));
+      await t('del3', () => F.deleteDoc(F.doc(db, 'users', uid, 'slots', '3')));
+      return out;
+    });
+    check('rules: Shadow Realm slots 3-5 allowed, slot 6 denied', season.slot3 === 'allowed' && season.slot6 === 'permission-denied' && season.del3 === 'allowed', season);
+    check('rules: before 9 PM Dec 1 only the Dimension 1 board takes writes', season.board1 === 'allowed' && season.board2 === 'permission-denied', season);
+
     // ---- global announcement: Shiv posts from the admin panel, B sees the banner; a normal player can't post
     const annDenied = await B.page.evaluate(async () => {
       const F = TCS.fb.F, db = F.getFirestore(TCS.fb.app);
@@ -198,6 +214,31 @@ const benign = t => /fonts\.(googleapis|gstatic)\.com|ERR_INTERNET|permission|PE
     check('admin announcement shows at the top of other players screens', annSeen);
     const annMsg = await Z.page.evaluate(() => document.querySelector('.panel-settings .ann-msg').textContent);
     check('admin panel confirms the announcement', /SENT/.test(annMsg), annMsg);
+
+    // ---- polls: a normal player can't start one; Shiv starts one from the admin panel, B sees the card and votes once, Shiv sees the count
+    const pollDenied = await B.page.evaluate(async () => {
+      const F = TCS.fb.F, db = F.getFirestore(TCS.fb.app);
+      try { await F.setDoc(F.doc(db, 'meta', 'poll'), { id: 'px', q: 'hack?', opts: ['a', 'b'], at: F.serverTimestamp(), by: TCS.cloud.uid, ends: F.Timestamp.fromMillis(Date.now() + 60000) }); return 'allowed'; } catch (e) { return e.code; }
+    });
+    check('normal player cannot start a poll', pollDenied === 'permission-denied', pollDenied);
+    await Z.page.waitForSelector('.panel-settings .adm-poll .poll-q', { timeout: 8000 }).catch(() => {});
+    await Z.page.evaluate(() => {
+      const box = document.querySelector('.panel-settings .adm-poll');
+      box.querySelector('.poll-q').value = 'Best tree?'; const o = box.querySelectorAll('.poll-o'); o[0].value = 'Oak'; o[1].value = 'Pine'; o[2].value = 'Birch';
+      box.querySelector('.b-poll').click();
+    });
+    const pollCard = await B.page.waitForFunction(() => { const c = document.getElementById('poll-card'); return c && /Best tree\?/.test(c.textContent) && c.querySelectorAll('button.pl-opt').length === 3; }, null, { timeout: 15000 }).then(() => true, () => false);
+    check('poll card shows on other players\' screens', pollCard);
+    await B.page.click('#poll-card button.pl-opt[data-i="1"]').catch(() => {});
+    await B.page.waitForFunction(() => { const c = document.getElementById('poll-card'); return c && c.querySelector('.pl-opt.res.mine'); }, null, { timeout: 10000 }).catch(() => {});
+    const pollRes = await B.page.evaluate(async () => {
+      const F = TCS.fb.F, db = F.getFirestore(TCS.fb.app), p = TCS.poll.current();
+      let again; try { await F.setDoc(F.doc(db, 'polls', p.id, 'votes', TCS.cloud.uid), { opt: 0, at: F.serverTimestamp() }); again = 'allowed'; } catch (e) { again = e.code; }
+      return { counts: await TCS.poll.results(), again, mine: !!document.querySelector('#poll-card .pl-opt.res.mine') };
+    });
+    check('vote counts once, can\'t vote twice', pollRes.mine && pollRes.counts && pollRes.counts[1] === 1 && pollRes.counts[0] === 0 && pollRes.again === 'permission-denied', pollRes);
+    const adminSees = await Z.page.waitForFunction(() => /1 votes|1 · 100%/.test((document.querySelector('.panel-settings .poll-res') || {}).textContent || ''), null, { timeout: 15000 }).then(() => true, () => false);
+    check('admin panel shows live poll results', adminSees);
 
     // ---- leaderboard: own doc, rules, unauthenticated read, a big player shows (highlighted) on the merged menu board
     const lbW = await B.page.evaluate(async () => {

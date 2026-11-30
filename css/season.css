@@ -1,0 +1,47 @@
+/* season.css — Season 1: portal button + confirm card + swirl transition (js/portal.js), leaderboard dimension switch, wings outfit button */
+.outfit-btn[hidden],.icon-btn.portal-btn[hidden]{display:none}
+.icon-btn.portal-btn{position:relative;background:#2b1f4d}
+.portal-btn .pt-swirl{transform-origin:20px 20px;animation:ptSpin 3s linear infinite}
+@keyframes ptSpin{to{transform:rotate(360deg)}}
+.portal-btn .pt-lock{position:absolute;right:-4px;bottom:-4px;width:20px;height:20px;display:none}
+.portal-btn.locked .pt-lock{display:block}
+.portal-btn.locked .ib-icon{filter:saturate(.5) brightness(.85)}
+.portal-btn .pt-time{white-space:nowrap}
+.portal-btn:not(.locked){box-shadow:0 0 14px 3px rgba(155,92,255,.75);animation:ptGlow 2s ease-in-out infinite}
+.portal-btn.pulse{animation:ptGlow .6s ease-in-out infinite}
+@keyframes ptGlow{50%{box-shadow:0 0 22px 7px rgba(126,240,255,.8)}}
+
+#portal-card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(360px,calc(100vw - 24px));z-index:70;pointer-events:auto;
+  display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 16px;text-align:center;border-radius:18px;border-width:4px;animation:qsPop .25s cubic-bezier(.3,1.5,.6,1)}
+#portal-card.shadow{background:linear-gradient(180deg,#2b2160,#4b2a8a);color:#fff}
+.pc-ic{width:64px;height:64px}
+.pc-ic svg{width:100%;height:100%}
+.pc-ic .pt-swirl{transform-origin:20px 20px;animation:ptSpin 2s linear infinite}
+.pc-h{font-size:26px;line-height:1.05;color:#ffd23f;--stroke:3px}
+#portal-card:not(.shadow) .pc-h{color:#fff}
+.pc-t{font-size:17px;line-height:1.2}
+#portal-card.shadow .pc-t{color:#eee6ff}
+.pc-t b{font-weight:normal;color:#ffd23f}
+#portal-card:not(.shadow) .pc-t b{color:#e8443a}
+.pc-btns{display:flex;gap:8px;width:100%}
+.pc-btns .btn{flex:1;font-size:22px;padding:6px}
+.pc-go{background:#9b5cff}
+.pc-no{background:#aab4bd}
+
+#portal-fx{position:absolute;inset:0;z-index:95;pointer-events:auto;display:grid;place-items:center;overflow:hidden;
+  background:radial-gradient(circle,rgba(40,20,90,.0) 0%,rgba(22,11,48,.96) 60%);animation:pfIn .9s ease-in forwards}
+#portal-fx:not(.shadow){background:radial-gradient(circle,rgba(255,255,255,0) 0%,rgba(160,230,255,.96) 60%)}
+#portal-fx>*{grid-area:1/1}
+.pf-swirl{width:180vmax;height:180vmax;border-radius:50%;background:conic-gradient(from 0deg,#9b5cff,#7ef0ff,#2b1460,#ff7ae0,#9b5cff);opacity:.55;
+  -webkit-mask:radial-gradient(circle,transparent 8%,#000 9%,transparent 60%);mask:radial-gradient(circle,transparent 8%,#000 9%,transparent 60%);animation:ptSpin 1.4s linear infinite}
+.pf-txt{font-size:clamp(34px,7vw,72px);color:#ffd23f;--stroke:5px;letter-spacing:3px;animation:pfTxt .9s cubic-bezier(.3,1.5,.6,1)}
+@keyframes pfIn{from{opacity:0}to{opacity:1}}
+@keyframes pfTxt{from{transform:scale(.3);opacity:0}}
+#portal-fx.out{animation:pfOut .9s ease-out forwards}
+@keyframes pfOut{to{opacity:0}}
+
+/* leaderboard: switch between the Shadow Realm and the frozen Dimension 1 standings (after the season starts) */
+#menu-root .lb-dim{margin-left:auto;font-family:var(--font);font-size:14px;padding:3px 8px;border:3px solid var(--ink);border-radius:9px;background:#9b5cff;color:#fff;cursor:pointer;white-space:nowrap}
+#menu-root .lb-dim[hidden]{display:none}
+#menu-root .lb-card[data-dim="2"] .lb-dim{background:#62c94a}
+#menu-root .lb-card[data-dim="2"] .lb-title{color:#c9a6ff}

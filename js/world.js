@@ -353,7 +353,7 @@
     }
     s.background.setHex(env.sky); SC.renderer.setClearColor(env.sky);
     s.fog.color.setHex(env.sky); s.fog.near = env.fog[0]; s.fog.far = env.fog[1];
-    const L = SC.lights; L.hemi.color.setHex(env.hemi[0]); L.hemi.groundColor.setHex(env.hemi[1]); L.hemi.intensity = env.hemi[2];
+    const L = SC.lights; L.hemi.color.setHex(env.hemi[0]); L.hemi.groundColor.setHex(env.hemi[1]); L.hemi.intensity = env.hemi[2]; L.hemi.userData.fxBase = env.hemi[2];   /* fx.js frenzy glow scales from this */
     L.sun.color.setHex(env.sun[0]); L.sun.intensity = env.sun[1];
   }
 
@@ -366,8 +366,69 @@
     petal: { color: 0xff9cc6, size: 0.36, n: 110, fall: 0.8, sway: 1.3, shape: 'leaf' },
     snow: { color: 0xffffff, size: 0.28, n: 160, fall: 1.4, sway: 0.6, shape: 'dot' },
     sparkle: { color: 0x9ff3ff, size: 0.3, n: 90, fall: -0.3, sway: 0.5, shape: 'star', add: true },
-    gold: { color: 0xffe066, size: 0.28, n: 80, fall: -0.25, sway: 0.5, shape: 'star', add: true }
+    gold: { color: 0xffe066, size: 0.28, n: 80, fall: -0.25, sway: 0.5, shape: 'star', add: true },
+    shadow: { color: 0xb98bff, size: 0.34, n: 120, fall: -0.22, sway: 0.8, shape: 'star', add: true }   // Shadow Realm fireflies
   };
+
+  /* ---------- Shadow Realm (Season 1, dimension 2): every stage at night ----------
+     Same stage layouts, re-lit: violet night sky + fog, moonlight, darkened ground, rising violet fireflies, and a dressing group
+     (big moon, star dome, glowing floating crystals) that is only in the scene while a Shadow Realm save is loaded. */
+  const isShadow = () => { try { return !!(TCS.state && TCS.state.loaded && TCS.state.dim && TCS.state.dim() === 2); } catch(e){ return false; } };
+  const mixHex = (a, b, k) => { const ca = new THREE.Color(a), cb = new THREE.Color(b); return '#' + ca.lerp(cb, k).getHexString(); };
+  function shadowEnv(env){
+    return { ground: [mixHex(env.ground[0], 0x2d2152, 0.96), mixHex(env.ground[1], 0x271b4a, 0.96)], sky: 0x160b30, fog: [26, 92],
+      hemi: [0x8a78ff, 0x1a1035, 0.55], sun: [0xb8a8ff, 0.7] };
+  }
+  let dressing = null;
+  function makeDressing(){
+    const g = new THREE.Group(); g.name = 'shadowDressing';
+    // moon: glowing disc + soft halo, far behind the tree (never fogged)
+    const moon = new THREE.Mesh(new THREE.SphereGeometry(7, 32, 24), new THREE.MeshBasicMaterial({ color: 0xf1eaff, fog: false }));
+    moon.position.set(28, 34, -85); g.add(moon);
+    const hc = document.createElement('canvas'); hc.width = hc.height = 128;
+    const hx = hc.getContext('2d'), gr = hx.createRadialGradient(64, 64, 8, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(210,190,255,0.85)'); gr.addColorStop(0.35, 'rgba(160,120,255,0.35)'); gr.addColorStop(1, 'rgba(120,80,255,0)');
+    hx.fillStyle = gr; hx.fillRect(0, 0, 128, 128);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(hc), transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+    halo.scale.set(46, 46, 1); halo.position.copy(moon.position); g.add(halo);
+    // star dome
+    const n = 420, pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++){
+      const a = Math.random() * PI * 2, e = 0.12 + Math.random() * 1.2, r = 110;
+      pos[i * 3] = Math.cos(a) * Math.cos(e) * r; pos[i * 3 + 1] = Math.sin(e) * r * 0.8 + 6; pos[i * 3 + 2] = Math.sin(a) * Math.cos(e) * r;
+    }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.9 })));
+    // glowing crystals floating around the clearing
+    const cols = [0x9b5cff, 0x7ef0ff, 0xff7ae0];
+    g.userData.crystals = [];
+    for (let i = 0; i < 14; i++){
+      const a = i / 14 * PI * 2 + Math.random() * 0.3, rr = 11 + Math.random() * 9, c = cols[i % 3];
+      const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.45 + Math.random() * 0.5, 0), new THREE.MeshBasicMaterial({ color: c }));
+      m.scale.y = 1.7; m.position.set(Math.cos(a) * rr, 2.2 + Math.random() * 3, Math.sin(a) * rr);
+      m.userData.base = m.position.y; m.userData.ph = Math.random() * 6;
+      g.add(m); g.userData.crystals.push(m);
+    }
+    return g;
+  }
+  function setDressing(on){
+    if (on && !dressing) dressing = makeDressing();
+    if (dressing){ if (on && !dressing.parent) SC.scene.add(dressing); else if (!on && dressing.parent) SC.scene.remove(dressing); }
+  }
+  // night tint on a stage's baked materials (cached stages are shared by both dimensions, so it is set on every swap)
+  const NIGHT = new THREE.Color(0x6e60c8);
+  function tintStage(root, dark){
+    root.traverse(o => {
+      const m = o.isMesh && !o.userData.isOutline && o.material; if (!m || !m.color) return;
+      if (!m.userData.dayColor) m.userData.dayColor = m.color.clone();
+      m.color.copy(m.userData.dayColor); if (dark) m.color.multiply(NIGHT);
+    });
+  }
+  function updateDressing(dt){
+    if (!dressing || !dressing.parent) return;
+    const t = performance.now() / 1000;
+    dressing.userData.crystals.forEach(m => { m.position.y = m.userData.base + Math.sin(t * 0.8 + m.userData.ph) * 0.35; m.rotation.y += dt * 0.6; });
+  }
   const texCache = {};
   function ptex(shape){
     if (texCache[shape]) return texCache[shape];
@@ -487,19 +548,22 @@
     U.tween(0.45, k => { el.style.transform = 'translate(-50%,-50%) scale(' + k + ')'; }, { ease: 'outBack' });
     U.tween(0.5, k => { el.style.opacity = String(1 - k); }, { delay: 2.0, done(){ el.remove(); } });
   }
+  let shownShadow = false;
   function swapNow(i){
     if (current) SC.scene.remove(current.root);
     current = cache[i] || (cache[i] = buildStage(i));
     SC.scene.add(current.root);
-    applyEnv(STAGES[i].env);
-    makeParticles(STAGES[i].fx);
+    const dark = isShadow();
+    applyEnv(dark ? shadowEnv(STAGES[i].env) : STAGES[i].env);
+    makeParticles(dark ? 'shadow' : STAGES[i].fx);
+    setDressing(dark); shownShadow = dark; tintStage(current.root, dark);
     stage = i; popT = 0; current.uni.value = 0;
   }
   let fading = null;
   function setStage(i, opts){
     opts = opts || {};
     i = ((Math.floor(i) % 8) + 8) % 8;
-    if (i === stage && !opts.force) return;
+    if (i === stage && !opts.force && shownShadow === isShadow()) return;
     if (fading){ fading.cancel(); fading = null; }
     const el = overlay();
     if (opts.fade === false || stage < 0){ el.style.opacity = '0'; swapNow(i); if (opts.banner) banner(stageName(i)); return; }
@@ -523,7 +587,7 @@
 
   SC.onUpdate(dt => {
     if (current && popT < 3){ popT += dt; current.uni.value = popT; }
-    updateParticles(dt); updateLife(dt); titleTick(dt);
+    updateParticles(dt); updateLife(dt); titleTick(dt); updateDressing(dt);
   });
   bus.on('sceneMode', m => {
     if (!life){ life = buildLife(); SC.addToWorld(life.g); }
@@ -535,7 +599,8 @@
   bus.on('load', () => setStage(stateStage(), { fade: stage >= 0 }));
   bus.on('rebirth', () => setStage(stateStage()));                    // tree is hidden mid-cinematic: swap under a white flash
   bus.on('rebirthCinematicEnd', () => { if (stateStage() !== stage) setStage(stateStage()); banner(stageName(stage)); });
-  bus.on('settings', s => { if (s && current && parts && Math.round(parts.f.n * (s.graphics === 'low' ? 0.3 : 1)) !== parts.n) makeParticles(STAGES[stage].fx); });
+  bus.on('settings', s => { if (s && current && parts && Math.round(parts.f.n * (s.graphics === 'low' ? 0.3 : 1)) !== parts.n) makeParticles(shownShadow ? 'shadow' : STAGES[stage].fx); });
+  bus.on('unload', () => { if (shownShadow && stage >= 0) setTimeout(() => { if (!isShadow() && shownShadow) setStage(stage, { force: true, fade: false }); }, 0); });   // left the Shadow Realm for the menu
 
   swapNow(0);
 

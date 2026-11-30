@@ -56,7 +56,7 @@
   }
 
   // Season 1 countdown on the title screen: 9 PM Eastern (EST, UTC-5), December 1 2026, the same moment for every player
-  const SEASON_AT = Date.UTC(2026, 11, 2, 2, 0, 0);
+  const SEASON_AT = TCS.data.SEASON_AT;
   function startSeason(el){
     const time = el.querySelector('.sc-time'), sub = el.querySelector('.sc-sub');
     const pad = n => (n < 10 ? '0' : '') + n;
@@ -284,6 +284,8 @@
         // pull the newest cloud copy of this slot first (falls back to the local cache when offline)
         return CL.pullSlot(slot).finally(() => { TCS.menu._pulled = true; try { TCS.menu.startGame(username, slot); } finally { TCS.menu._pulled = false; } });
       }
+      // Play on a profile resumes the dimension it was last played in (its Shadow Realm save = slot + 3)
+      if (slot < 3 && TCS.state.seasonOpen() && TCS.store.get('tcs_dim_' + String(username).toLowerCase() + '_' + slot) === '2' && TCS.state.slotInfo(username, slot + 3)) slot += 3;
       TCS.accounts.current = username;
       TCS.state.load(username, slot);
       enterGame(username, slot);

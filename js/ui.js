@@ -21,6 +21,7 @@
     acorn: g('<path d="M11 18h18v5a9 10 0 0 1-18 0z" fill="#ffc83a"/><path d="M8 18a12 8 0 0 1 24 0z" fill="#a8693a"/><path d="M20 10V5" fill="none"/>'),
     hat: g('<path d="M8 27c0-12 5-18 12-18s12 6 12 18z" fill="#e8443a"/><rect x="5" y="25" width="30" height="7" rx="3.5" fill="#fff"/><circle cx="20" cy="7" r="3.5" fill="#fff"/>'),
     face: g('<circle cx="20" cy="17" r="12" fill="#f6c89a"/><path d="M8 19c0 10 5 17 12 17s12-7 12-17c-3 3-6 4-12 4s-9-1-12-4z" fill="#8a4b22"/><circle cx="15" cy="15" r="1.6" fill="' + INK + '"/><circle cx="25" cy="15" r="1.6" fill="' + INK + '"/>'),
+    back: g('<path d="M20 22C14 10 6 8 3 9c2 6 1 12 4 17 3-2 7-2 13-4zM20 22c6-12 14-14 17-13-2 6-1 12-4 17-3-2-7-2-13-4z" fill="#9b5cff"/><path d="M8 13c3 2 7 5 12 9M32 13c-3 2-7 5-12 9" fill="none" stroke="#7ef0ff" stroke-width="2"/>'),
     boots: g('<path d="M12 5h11v18l10 4v8H9V5z" fill="#7b4a26"/><path d="M9 30h24" fill="none"/><path d="M12 11h11" fill="none" stroke-width="2.5"/>'),
     lock: g('<path d="M13 18v-5a7 7 0 0 1 14 0v5" fill="none"/><rect x="9" y="18" width="22" height="16" rx="4" fill="#b9b9b9"/>'),
     star: g('<path d="M20 4l4.7 10 10.8 1.3-8 7.4 2.1 10.8L20 28l-9.6 5.5 2.1-10.8-8-7.4L15.3 14z" fill="#ffc83a"/>')
@@ -127,7 +128,7 @@
   const panels = {};
   let cards = {}, techCards = {}, techKey = '', revealKey = '';
   let achBtnCount, coffeeBtn, coffeeWipe, coffeeTime, frenzyEl, frenzyFill, toastWrap;
-  let slowT = 0;
+  let slowT = 0, wingsBtn = null;
 
   function init(){
     const layer = document.getElementById('ui-layer');
@@ -171,8 +172,9 @@
 
     // outfit buttons
     const ob = el('div', null, null, layer); ob.id = 'outfit-btns'; root.push(ob);
-    ['hat', 'face', 'boots'].forEach(slot => {
-      const b = el('button', 'outfit-btn', ICONS[slot], ob); b.title = slot;
+    ['hat', 'face', 'boots', 'back'].forEach(slot => {
+      const b = el('button', 'outfit-btn' + (slot === 'back' ? ' back-btn' : ''), ICONS[slot], ob); b.title = slot === 'back' ? 'wings' : slot;
+      if (slot === 'back'){ b.hidden = true; wingsBtn = b; }   // only for players who own something for the back (Season 1 champions)
       b.addEventListener('click', () => { if (panel === 'outfit' && outfitSlot === slot) open('shop'); else { outfitSlot = slot; open('outfit'); } });
     });
 
@@ -216,6 +218,8 @@
     bus.on('settings', () => syncSettings());
     bus.on('cosmeticUnlock', () => { if (panel === 'outfit') buildOutfit(); });
     bus.on('equip', () => { if (panel === 'outfit') buildOutfit(); });
+    const syncBack = () => { if (wingsBtn){ const c = (S().data && S().data.cosmetics) || {}; wingsBtn.hidden = !D.COSMETICS.back.some(x => c[x.id]); } };
+    bus.on('load', syncBack); bus.on('seasonAward', syncBack); bus.on('equip', syncBack);
     open('shop');
     layer.addEventListener('click', e => {
       const b = e.target.closest && e.target.closest('button');
@@ -568,11 +572,11 @@
   /* ---------- outfits ---------- */
   function buildOutfit(){
     const p = panels.outfit, s = S(), d = s.data, slot = outfitSlot;
-    title.textContent = ({hat:'HATS', face:'FACE', boots:'BOOTS'})[slot];
+    title.textContent = ({hat:'HATS', face:'FACE', boots:'BOOTS', back:'WINGS'})[slot];
     p.innerHTML = '';
     const auto = el('button', 'btn auto-btn' + (d.autoselect ? ' on' : ''), 'AUTOSELECT: ' + (d.autoselect ? 'ON' : 'OFF'), p);
     auto.addEventListener('click', () => { d.autoselect = !d.autoselect; buildOutfit(); });
-    const items = [{ id: null, name: 'None', color: null }].concat(D.COSMETICS[slot]);
+    const items = [{ id: null, name: 'None', color: null }].concat(D.COSMETICS[slot].filter(c => !c.special || d.cosmetics[c.id] || (s.seasonOpen && s.seasonOpen())));
     items.forEach(c => {
       const have = c.id === null || d.cosmetics[c.id];
       const eq = (d.equipped[slot] || null) === c.id;

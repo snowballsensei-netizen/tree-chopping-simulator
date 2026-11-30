@@ -28,7 +28,7 @@
       duelWins: 0,                   // duels won (friends.js payout, once per duel; leaderboard)
       mm: { wins: 0, losses: 0, streak: 0, best: 0, live: null },   // matchmaking record (matchmaking.js): streak >0 wins / <0 losses; live = in-progress marker
       speciesIndex: 0, species: 0,   // species = stage index (alias kept in sync with speciesIndex)
-      achievements: {}, cosmetics: {}, equipped: { hat: null, face: null, boots: null }, autoselect: true,
+      achievements: {}, cosmetics: {}, equipped: { hat: null, face: null, boots: null, back: null }, autoselect: true,
       stats: { clicks: 0, chops: 0, height: 0, squirrels: 0, frenzies: 0, rebirths: 0, coffees: 0, playTime: 0, bestPerSecond: 0 },
       settings: { music: 0.5, sfx: 0.8, graphics: 'high', numberFormat: 'short' },
       frenzy: { meter: 0, timeLeft: 0 },
@@ -67,9 +67,18 @@
       const i = S.data.speciesIndex;
       const sp = D.SPECIES[i % D.SPECIES.length];
       const tier = Math.floor(i / D.SPECIES.length);
-      return Object.assign({}, sp, { tier, index: i, totalMult: sp.mult * Math.pow(D.SPECIES_TIER_MULT, tier),
+      const out = Object.assign({}, sp, { tier, index: i, totalMult: sp.mult * Math.pow(D.SPECIES_TIER_MULT, tier),
         displayName: sp.name + (tier ? ' ' + roman(tier + 1) : '') });
+      if (S.dim() === 2){   // Shadow Realm: obsidian bark, glowing leaves, violet heartwood
+        const L = D.SHADOW_LEAVES[i % D.SHADOW_LEAVES.length];
+        Object.assign(out, { bark: 0x2e2244, barkDark: 0x1b1430, leaf: L[0], leaf2: L[1], inner: 0xc9a6ff, emissive: 0x24104a, shadow: true,
+          displayName: 'Shadow ' + out.displayName });
+      }
+      return out;
     },
+    // dimensions: profile slots 0-2 are Dimension 1, slots 3-5 the same profiles' Shadow Realm saves (Season 1)
+    dim(){ return S.profile && S.profile.slot >= 3 ? 2 : 1; },
+    seasonOpen(){ return Date.now() >= D.SEASON_AT; },
     acornMult(){ return 1 + D.ACORN_BONUS * S.data.acornsEarned; },
     // late-stage production boost: grows with the stage like the cost taper does, so late stages don't become a wall
     // (total = max(acornMult, GROWTH^m / (1 + EASE*m)), m = stage - FROM: only kicks in once linear acorns fall behind)
@@ -346,7 +355,10 @@
       return { profileName: d.profileName, lifetimeWood: d.lifetimeWood || 0, wood: d.wood || 0, rebirths: (d.stats && d.stats.rebirths) || 0,
         species: sp.name, stage: D.STAGES[(d.speciesIndex || 0) % D.STAGES.length].name, playTime: (d.stats && d.stats.playTime) || 0, lastSaved: d.lastSaved };
     },
-    deleteSlot(username, slot){ store.remove(S.key(username, slot)); if (TCS.cloud && TCS.cloud.uid) TCS.cloud.onDelete(slot); },
+    deleteSlot(username, slot){
+      store.remove(S.key(username, slot)); if (TCS.cloud && TCS.cloud.uid) TCS.cloud.onDelete(slot);
+      if (slot < 3 && store.get(S.key(username, slot + 3)) !== null) S.deleteSlot(username, slot + 3);   // a profile's Shadow Realm save goes with it
+    },
     renameSlot(username, slot, name){
       const d = store.getJSON(S.key(username, slot), null); if (!d) return false;
       d.profileName = String(name).slice(0, 20); store.setJSON(S.key(username, slot), d);
@@ -400,10 +412,10 @@
       if (TCS.cloud && TCS.cloud.active) return TCS.cloud.adminTargets(query); // Promise of rows (key = uid)
       const out = [];
       TCS.accounts.list().forEach(a => {
-        for (let slot = 0; slot < 3; slot++){
+        for (let slot = 0; slot < 6; slot++){
           const self = S.profile && S.profile.username.toLowerCase() === a.username.toLowerCase() && S.profile.slot === slot;
           const d = self ? S.data : store.getJSON(S.key(a.username, slot), null);
-          if (d) out.push({ username: a.username, slot, name: d.profileName || ('Profile ' + (slot + 1)), wood: d.wood || 0, self });
+          if (d) out.push({ username: a.username, slot, name: (d.profileName || ('Profile ' + (slot % 3 + 1))) + (slot >= 3 ? ' (Shadow)' : ''), wood: d.wood || 0, self });
         }
       });
       return out;
@@ -466,7 +478,7 @@
       }
       // cloud: username is the target's uid; other players get it through a grant doc their client applies
       if (TCS.cloud && TCS.cloud.active) return TCS.cloud.grant(username, slot, n, kind).then(ok => {
-        if (ok && TCS.leaderboard && TCS.leaderboard.adminAdjusted) TCS.leaderboard.adminAdjusted(username, kind, n);
+        if (ok && TCS.leaderboard && TCS.leaderboard.adminAdjusted) TCS.leaderboard.adminAdjusted(username, kind, n, slot);
         return ok;
       });
       const k = S.key(username, slot), d = store.getJSON(k, null);

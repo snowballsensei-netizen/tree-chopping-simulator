@@ -3,8 +3,16 @@
    API: TCS.patchnotes.show() (force open), .VERSION */
 (function(){
   const TCS = window.TCS, KEY = 'tcs_patch_seen';
-  const VERSION = '2026-11-24c';
-  const NOTES = [
+  // Season 1 notes appear (as a new update) only once the season has started (data.js SEASON_AT)
+  const S1 = !!(TCS.data && Date.now() >= TCS.data.SEASON_AT);
+  const VERSION = S1 ? '2026-12-01-s1' : '2026-11-30b';
+  const NOTES = (S1 ? [
+    ['🌙', 'Season 1: the Shadow Realm', 'A new dimension is open - tap the portal. Everyone starts at 0%, your old progress stays safe'],
+    ['👑', "Founder's Crown", 'Everyone who was on a Dimension 1 leaderboard when Season 1 started got an exclusive crown'],
+    ['🪽', 'Shadow Champion Wings', 'The top 3 of every Dimension 1 leaderboard also got glowing wings no one else will ever have']
+  ] : []).concat([
+    ['📊', 'Polls', 'Vote in polls right from the top of your screen'],
+    ['⚙️', 'Settings button', 'Settings now has its own button (great on phones)'],
     ['💬', 'Friend chat', 'Tap the chat bubble next to a friend to message them — no cursing allowed!'],
     ['🔥', 'Mythic Phoenix', 'A 0.5% Mythic pet is now hiding in the eggs — x5 logs'],
     ['🎮', 'Custom controls', 'Pick your own two chop buttons in Settings — any key or mouse button'],
@@ -18,7 +26,7 @@
     ['⚔️', 'Duels', 'Wager logs or acorns, then race your friend\'s lumberjack to 250 chops'],
     ['🌲', 'Easier rebirths', 'Later stages no longer get impossibly expensive'],
     ['🟢', 'Players online', 'See how many lumberjacks are chopping right now']
-  ];
+  ]);
   const store = () => TCS.store || { get: k => { try { return localStorage.getItem(k); } catch(e){ return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch(e){} } };
   function returning(){
     try { for (let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if (k && k.indexOf('tcs_') === 0 && k !== KEY) return true; } } catch(e){}

@@ -433,6 +433,42 @@
         P('sphere', [0.07, 10, 8], 0xe53935, { pos: [0, 0.03, 0.38], outline: false });
         break;
       }
+      case 'founder': {   // Season 1: obsidian crown, glowing violet spikes, cyan heart gem, a little moon orbiting above
+        const OB = 0x2e2244, GLOW = { emissive: 0x7a3cff, emissiveIntensity: 0.9 };
+        P('cyl', [0.39, 0.35, 0.26, 24, true], OB, { pos: [0, 0.05, 0] });
+        P('torus', [0.385, 0.035], 0xffd23a, { pos: [0, -0.07, 0], rot: [Math.PI / 2, 0, 0], emissive: 0x8a5a00, emissiveIntensity: 0.4, outline: false });
+        for (let i = 0; i < 8; i++){
+          const a = i / 8 * Math.PI * 2, tall = i % 2 === 0;
+          P('cone', [tall ? 0.085 : 0.06, tall ? 0.34 : 0.2, 5], tall ? 0x9b5cff : OB, Object.assign({ pos: [Math.sin(a) * 0.36, tall ? 0.33 : 0.27, Math.cos(a) * 0.36] }, tall ? GLOW : {}));
+          if (tall) P('sphere', [0.045, 8, 6], 0xd9c4ff, { pos: [Math.sin(a) * 0.36, 0.52, Math.cos(a) * 0.36], emissive: 0xb48cff, emissiveIntensity: 1, outline: false });
+        }
+        P('ico', [0.09, 0], 0x7ef0ff, { pos: [0, 0.06, 0.38], emissive: 0x2ad0ff, emissiveIntensity: 0.9, outline: 0.1 });
+        const orbit = M.group(g, [0, 0.62, 0]); orbit.userData.fxSpin = 1.6;
+        M.part('sphere', [0.08, 12, 10], 0xf3ecff, { parent: orbit, pos: [0.42, 0, 0], emissive: 0xc9b6ff, emissiveIntensity: 0.8, outline: 0.1 });
+        M.part('sphere', [0.035, 8, 6], 0x9b5cff, { parent: orbit, pos: [-0.42, 0.05, 0], emissive: 0x9b5cff, emissiveIntensity: 1, outline: false });
+        g.userData.fxShadow = true;
+        break;
+      }
+      /* ---- back (origin: middle of the back, +z = behind the lumberjack is -z) ---- */
+      case 'shadowwings': {   // Season 1 top 3: big feathered wings, deep violet to glowing cyan tips, flapping and shedding violet sparks
+        const ARM = 0x2b1a55, COLS = [0x4a22c0, 0x6a3cf0, 0x8a50ff, 0x7a7cff, 0x5fc8ff, 0x9ff3ff];
+        [-1, 1].forEach(sd => {
+          const w = M.group(g, [sd * 0.14, 0, 0]); w.userData.fxFlap = sd;
+          M.part('capsule', [0.075, 0.62], ARM, { parent: w, pos: [sd * 0.34, 0.3, 0], rot: [0, 0, -sd * 0.95], outline: 0.06 });
+          M.part('capsule', [0.065, 0.62], ARM, { parent: w, pos: [sd * 0.92, 0.74, 0], rot: [0, 0, -sd * 0.4], outline: 0.06 });
+          M.part('sphere', [0.12, 12, 10], 0xe6dcff, { parent: w, pos: [sd * 1.2, 1.0, 0], emissive: 0xb48cff, emissiveIntensity: 1, outline: 0.08 });
+          for (let k = 0; k < 6; k++){
+            const t = k / 5, len = 0.5 + t * 0.85, c = COLS[k];
+            const f = M.group(w, [sd * (0.2 + t * 0.98), 0.12 + t * 0.82, -0.02 - k * 0.012]);
+            f.rotation.z = sd * (0.12 + t * 0.42);
+            M.part('capsule', [0.1, len], c, { parent: f, pos: [0, -len / 2 - 0.05, 0], scale: [1, 1, 0.32], emissive: c, emissiveIntensity: 0.6, outline: 0.05 });
+            M.part('sphere', [0.06, 8, 6], 0xd9faff, { parent: f, pos: [0, -len - 0.12, 0], emissive: 0x7ef0ff, emissiveIntensity: 1, outline: false });
+          }
+        });
+        g.position.set(0, 0.92, -0.42); g.rotation.x = -0.18;
+        g.userData.fxShadow = true;
+        break;
+      }
       /* ---- face (origin: front of face; head centre at z = -0.40; eyes y 0.06; nose y -0.04 z 0.05) ---- */
       case 'beard':
         P('sphere', [0.42, 20, 14], col, { pos: [0, -0.3, -0.3], scale: [1.08, 0.78, 1.0] });
@@ -515,10 +551,12 @@
       if (o.userData.fxSpin) animated.push({ o, kind: 'spin' });
       if (o.userData.fxFlame) animated.push({ o, kind: 'flame' });
       if (o.userData.fxGold) animated.push({ o, kind: 'gold', t: Math.random() });
+      if (o.userData.fxFlap) animated.push({ o, kind: 'flap', sd: o.userData.fxFlap });
+      if (o.userData.fxShadow) animated.push({ o, kind: 'shadow', t: Math.random() });
     });
   }
   const _wp = new THREE.Vector3();
-  let flameMats;
+  let flameMats, shadowMat;
   function updateCosmetics(dt){
     const t = performance.now() / 1000;
     for (const a of animated){
@@ -533,6 +571,17 @@
           a.o.getWorldPosition(_wp);
           particle(puffGeo, flameMats[Math.random() < 0.5 ? 0 : 1], _wp, new THREE.Vector3(U.rand(-0.3, 0.3), U.rand(-0.2, 0.4), U.rand(-0.3, 0.3)), { life: 0.45, scale: 0.12, grow: 0.8, spin: 3 });
         }
+      } else if (a.kind === 'flap'){
+        a.o.rotation.y = a.sd * (0.35 + Math.sin(t * 3.2) * 0.35);
+        a.o.rotation.z = a.sd * Math.sin(t * 3.2 + 0.6) * 0.12;
+      } else if (a.kind === 'shadow'){
+        a.t -= dt;
+        if (a.t <= 0 && !low()){
+          a.t = U.rand(0.25, 0.6); geos();
+          if (!shadowMat) shadowMat = U.toon(0xc9a6ff, { emissive: 0x9b5cff, emissiveIntensity: 1 });
+          a.o.getWorldPosition(_wp); _wp.x += U.rand(-0.5, 0.5); _wp.y += U.rand(-0.1, 0.4); _wp.z += U.rand(-0.3, 0.3);
+          particle(sparkGeo, shadowMat, _wp, new THREE.Vector3(U.rand(-0.2, 0.2), U.rand(0.3, 0.8), U.rand(-0.2, 0.2)), { life: 0.8, scale: 0.55, spin: 5 });
+        }
       } else if (a.kind === 'gold'){
         a.t -= dt;
         if (a.t <= 0 && !low()){
@@ -546,9 +595,10 @@
 
   function applyEquipped(){
     const eq = (TCS.state.data && TCS.state.data.equipped) || {}, L = SC().lumberjack;
-    ['hat', 'face', 'boots'].forEach(slot => {
-      const m = eq[slot] ? makeCosmetic(eq[slot]) : null;
-      L.attach(slot, m, { pop: !!lastEquipSlot && lastEquipSlot === slot });
+    ['hat', 'face', 'boots', 'back'].forEach(slot => {
+      const own = eq[slot] && TCS.state.data.cosmetics && TCS.state.data.cosmetics[eq[slot]];
+      const m = own ? makeCosmetic(eq[slot]) : null;
+      L.attach(slot === 'back' ? 'body' : slot, m, { pop: !!lastEquipSlot && lastEquipSlot === slot });
     });
     lastEquipSlot = null;
     collectAnimated();
@@ -565,7 +615,7 @@
       if (!iconR){
         const cv = document.createElement('canvas'); cv.width = cv.height = 128;
         iconR = new THREE.WebGLRenderer({ canvas: cv, alpha: true, antialias: true, preserveDrawingBuffer: true });
-        iconR.setSize(128, 128, false);
+        iconR.setSize(128, 128, false); iconR.debug.checkShaderErrors = !!TCS.shaderChecks;
         if (THREE.SRGBColorSpace) iconR.outputColorSpace = THREE.SRGBColorSpace;
         iconScene = new THREE.Scene();
         iconScene.add(new THREE.HemisphereLight(0xffffff, 0x8a7a6a, 1.6));

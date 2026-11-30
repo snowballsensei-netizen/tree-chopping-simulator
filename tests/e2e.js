@@ -234,7 +234,7 @@ async function snapshot(page) {
     check('cosmetics intact', eq(after.cosmetics, before.cosmetics) && eq(after.equipped, before.equipped), after.equipped);
 
     // ---- settings: no gear in the icon column; Esc opens / closes; Esc ignored while typing
-    check('no settings gear in the icon column', await page.locator('#icon-col .icon-btn.settings').count() === 0);
+    check('settings gear in the icon column (phones have no Esc key)', await page.locator('#icon-col .icon-btn.settings').count() === 1);
     await page.mouse.click(5, 300); // focus the page body
     await page.keyboard.press('Escape'); await page.waitForTimeout(200);
     check('Esc opens settings', await page.evaluate(() => document.getElementById('shop').dataset.panel === 'settings'));
@@ -632,6 +632,45 @@ async function snapshot(page) {
     check('no console errors (http)', errs.length === 0, errs.slice(0, 5));
     await ctx.close();
 
+    // ---- Season 1: portal locked before the season; with ?season=now: Shadow Realm save at 0%, night world, back again, awards
+    {
+      const ctxS = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+      const pg = await ctxS.newPage(); const errsS = []; watch(pg, errsS);
+      await pg.goto(base + '?local&guest&nodaily');
+      await pg.waitForFunction(() => window.TCS && TCS.ready && TCS.state.loaded, null, { timeout: 30000 });
+      await pg.waitForTimeout(1200);
+      check('portal is locked before the season', await pg.evaluate(() => !TCS.state.seasonOpen() && !!document.querySelector('.portal-btn.locked') && TCS.portal.enter() === false));
+      await pg.goto(base + '?local&guest&nodaily&season=now');
+      await pg.waitForFunction(() => window.TCS && TCS.ready && TCS.state.loaded, null, { timeout: 30000 });
+      await pg.waitForTimeout(1200);
+      await pg.evaluate(() => { TCS.state.data.wood = 4321; TCS.state.save(); });
+      await pg.click('.portal-btn'); await pg.waitForSelector('#portal-card .pc-go'); await pg.click('#portal-card .pc-go');
+      await pg.waitForFunction(() => TCS.state.loaded && TCS.state.dim() === 2 && !TCS.portal.busy, null, { timeout: 8000 }).catch(() => {});
+      await pg.waitForTimeout(800);
+      const sh = await pg.evaluate(() => ({ dim: TCS.state.dim(), slot: TCS.state.profile.slot, wood: TCS.state.data.wood, rb: TCS.state.data.stats.rebirths,
+        name: TCS.state.species().displayName, bg: TCS.scene.scene.background.getHexString(), dress: !!TCS.scene.scene.getObjectByName('shadowDressing') }));
+      check('portal opens a fresh 0% Shadow Realm save', sh.dim === 2 && sh.slot === 3 && sh.wood === 0 && sh.rb === 0, sh);
+      check('Shadow Realm: night world + shadow trees', sh.bg === '160b30' && sh.dress && /^Shadow /.test(sh.name), sh);
+      await pg.evaluate(() => { TCS.state.data.wood = 99; TCS.state.save(); });
+      await pg.reload(); await pg.waitForFunction(() => window.TCS && TCS.ready && TCS.state.loaded, null, { timeout: 30000 }); await pg.waitForTimeout(800);
+      check('Play resumes the dimension last played', await pg.evaluate(() => TCS.state.dim() === 2 && TCS.state.data.wood >= 99));
+      await pg.evaluate(() => TCS.portal.enter());
+      await pg.waitForFunction(() => TCS.state.loaded && TCS.state.dim() === 1 && !TCS.portal.busy, null, { timeout: 8000 }).catch(() => {});
+      await pg.waitForTimeout(800);
+      const back = await pg.evaluate(() => ({ dim: TCS.state.dim(), wood: TCS.state.data.wood, bg: TCS.scene.scene.background.getHexString(), dress: !!TCS.scene.scene.getObjectByName('shadowDressing'), sh: TCS.state.slotInfo('guest', 3).wood }));
+      check('returning keeps both dimensions\' progress and the day world', back.dim === 1 && back.wood >= 4321 && back.sh >= 99 && back.bg !== '160b30' && !back.dress, back);
+      // awards from frozen Dimension 1 boards (pure): huge = top 3 (wings + crown), just inside the top 50 = crown, small = nothing
+      const aw = await pg.evaluate(() => {
+        const LB = TCS.leaderboard, bots = LB.at(LB.seasonTick(), 1), row = (uid, v) => ({ id: 'u_' + uid, uid, name: uid, value: v });
+        const big = LB.awardsFor('A', { logs: [row('A', 1e300)] }), mid = LB.awardsFor('B', { rebirths: [row('B', bots.rebirths[49].value + 1)] }), low = LB.awardsFor('C', { rebirths: [row('C', 1)] });
+        return { big, mid, low, botsNoSpecial: !TCS.data.COSMETICS.hat.filter(c => c.special).some(c => JSON.stringify(TCS.mm && TCS.mm.bots ? TCS.mm.bots : []).indexOf(c.id) >= 0) };
+      });
+      check('Season 1 awards: top 3 = wings + crown, top 50 = crown, others nothing', aw.big.champion && aw.big.founder && aw.mid.founder && !aw.mid.champion && !aw.low.founder, aw);
+      await pg.evaluate(() => { TCS.leaderboard._applyAwards({ founder: true, champion: true }); });
+      check('awards unlock the crown and the wings slot', await pg.evaluate(() => !!TCS.state.data.cosmetics.founder && !!TCS.state.data.cosmetics.shadowwings && !document.querySelector('.outfit-btn.back-btn').hidden));
+      check('Season 1 pages run without errors', errsS.length === 0, errsS.slice(0, 5));
+      await ctxS.close();
+    }
     // ---- file:// load
     const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     const p2 = await ctx2.newPage(); const errs2 = []; watch(p2, errs2);

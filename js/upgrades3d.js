@@ -816,7 +816,16 @@ P('box', [0.14, 0.8, 0.22, 0.05], 0x5c6670, { parent: a, pos: [0, 0, 0.98], abs:
   let chainsawGroup = null;
 
   /* ---------- icons: offscreen render, cached ---------- */
-  const iconCache = {};
+  // Rendered icons are kept in localStorage ('tcsicons', not 'tcs_' so it never counts as player data) per release: each render
+  // reads pixels back from the GPU, and doing all of them while building the shop made every start-up wait on the GPU
+  // (tens of seconds when other WebGL tabs kept it busy). The model code is versioned with the release, so a new one re-renders.
+  const ICON_KEY = 'tcsicons', iconVer = () => String(TCS.BUILD || window.TCS_V || '');
+  const iconCache = (() => { try { const o = JSON.parse(localStorage.getItem(ICON_KEY) || 'null'); if (o && o.v === iconVer() && o.icons) return o.icons; } catch(e){} return {}; })();
+  let iconSaveT = 0;
+  function saveIcons(){
+    if (iconSaveT) return;
+    iconSaveT = setTimeout(() => { iconSaveT = 0; try { localStorage.setItem(ICON_KEY, JSON.stringify({ v: iconVer(), icons: iconCache })); } catch(e){} }, 500);
+  }
   let iconR = null, iconScene = null, iconCam = null;
   function icon(id){
     if (iconCache[id]) return iconCache[id];
@@ -825,7 +834,7 @@ P('box', [0.14, 0.8, 0.22, 0.05], 0x5c6670, { parent: a, pos: [0, 0, 0.98], abs:
       if (!iconR){
         const cv = document.createElement('canvas'); cv.width = cv.height = 96;
         iconR = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true });
-        iconR.setPixelRatio(1); iconR.setSize(96, 96, false); iconR.outputColorSpace = THREE.SRGBColorSpace;
+        iconR.setPixelRatio(1); iconR.setSize(96, 96, false); iconR.debug.checkShaderErrors = !!TCS.shaderChecks; iconR.outputColorSpace = THREE.SRGBColorSpace;
         iconScene = new THREE.Scene();
         iconScene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.6));
         const sun = new THREE.DirectionalLight(0xffffff, 1.8); sun.position.set(3, 5, 4); iconScene.add(sun);
@@ -852,7 +861,8 @@ P('box', [0.14, 0.8, 0.22, 0.05], 0x5c6670, { parent: a, pos: [0, 0, 0.98], abs:
       iconR.setClearColor(0x000000, 0); iconR.render(iconScene, iconCam);
       const url = iconR.domElement.toDataURL('image/png');
       iconScene.remove(obj); U.forgetOutlines(obj);
-      return iconCache[id] = url;
+      iconCache[id] = url; saveIcons();
+      return url;
     } catch(e){ console.error(e); return null; }
   }
 

@@ -7,6 +7,11 @@
   const canvas = document.getElementById('c');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // no synchronous shader status / info-log reads after every compile (?debug turns them back on): each one is a round trip that
+  // waits for the GPU process, which made start-up crawl (tens of seconds) whenever other WebGL tabs kept the GPU busy
+  const shaderChecks = /[?&]debug/.test(location.search);
+  renderer.debug.checkShaderErrors = shaderChecks;
+  TCS.shaderChecks = shaderChecks;
   renderer.setClearColor(0x9fe3ff);
 
   const scene = new THREE.Scene();
@@ -101,7 +106,8 @@
       const arm = new THREE.Group(); arm.rotation.y = ang; arm.position.y = (Math.random() - .5) * 0.8; deco.add(arm);
       const len = 0.9 + Math.random() * 0.6;
       M.part('cyl', [0.16, 0.26, len, 8], species.barkDark, { pos: [SEG_R + len / 2 - 0.15, 0.15, 0], rot: [0, 0, -Math.PI / 2 + 0.45], parent: arm, abs: 0.05 });
-      const leafMat = U.toon(Math.random() < .5 ? species.leaf : species.leaf2, { emissive: species.crystal ? species.leaf : null, emissiveIntensity: species.crystal ? .25 : 0 });
+      const glow = species.crystal || species.shadow;   // crystal trees and Shadow Realm trees have glowing leaves
+      const leafMat = U.toon(Math.random() < .5 ? species.leaf : species.leaf2, { emissive: glow ? species.leaf : null, emissiveIntensity: species.shadow ? .4 : glow ? .25 : 0 });
       const lg = species.crystal ? leafGeoCrystal : species.conifer ? leafGeoCone : leafGeoRound;
       const n = 3 + (Math.random() * 3 | 0);
       for (let i = 0; i < n; i++){

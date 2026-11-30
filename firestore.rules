@@ -42,11 +42,11 @@ service cloud.firestore {
         && ownsName(request.resource.data.usernameLower);
       allow delete: if false;
 
-      // save slots 0..2
+      // save slots 0..2 (Dimension 1) and 3..5 (the same profiles' Shadow Realm saves, Season 1)
       match /slots/{slot} {
         allow read: if isOwner(uid) || isShiv();
         allow create, update: if isOwner(uid)
-          && slot in ['0', '1', '2']
+          && slot in ['0', '1', '2', '3', '4', '5']
           && request.resource.data.keys().hasOnly(['uid', 'username', 'usernameLower', 'slot', 'lastSaved', 'profileName',
                'wood', 'lifetimeWood', 'rebirths', 'speciesIndex', 'playTime', 'data'])
           && request.resource.data.uid == uid
@@ -67,7 +67,7 @@ service cloud.firestore {
         allow read, delete: if isOwner(uid);
         allow create: if isShiv()
           && request.resource.data.keys().hasOnly(['slot', 'amount', 'kind', 'by', 'at'])
-          && request.resource.data.slot in [0, 1, 2]
+          && request.resource.data.slot in [0, 1, 2, 3, 4, 5]
           && num(request.resource.data.amount) && request.resource.data.amount != 0
           && (!('kind' in request.resource.data) || request.resource.data.kind == 'logs'
             || (request.resource.data.kind == 'acorns' && request.resource.data.amount is int)
@@ -126,22 +126,32 @@ service cloud.firestore {
     // leaderboard/{uid} = {username, wins, logs, rebirths, acorns, at}: public (the title menu shows it before login),
     // written only by the owner under their own name. Sanity: whole numbers for wins/rebirths/acorns, rebirths <= 1000,
     // wins grow by at most 20 per write.
+    // Season 1 starts 9 PM Eastern, Dec 1 2026 = 2026-12-02 02:00 UTC (js/data.js SEASON_AT): Dimension 1 boards freeze then
+    // (they decide the Founder's Crown / Shadow Champion Wings), and the Shadow Realm boards (leaderboard2) open.
+    function seasonStart() { return timestamp.date(2026, 12, 2) + duration.value(2, 'h'); }
+    function okBoard(uid) {
+      return signedIn()
+        && request.resource.data.keys().hasOnly(['username', 'wins', 'logs', 'rebirths', 'acorns', 'at'])
+        && request.resource.data.keys().hasAll(['username', 'wins', 'logs', 'rebirths', 'acorns', 'at'])
+        && request.resource.data.username is string && request.resource.data.username.size() <= 16
+        && ((isOwner(uid) && ownsName(request.resource.data.username.lower()))
+          || (isShiv() && get(/databases/$(database)/documents/usernames/$(request.resource.data.username.lower())).data.uid == uid))
+        && okInt(request.resource.data.wins, 1000000) && okInt(request.resource.data.rebirths, 1000) && okInt(request.resource.data.acorns, 100000000)
+        && num(request.resource.data.logs) && request.resource.data.logs >= 0
+        && (resource == null || request.resource.data.wins <= resource.data.wins + 20)
+        && request.resource.data.at == request.time;
+    }
+    function okInt(v, cap) { return v is int && v >= 0 && v <= cap; }
+    // the owner writes their own entry; the admin (Shiv) may backfill anyone's entry from their saves,
+    // but only under the username that uid really owns
     match /leaderboard/{uid} {
-      function L() { return request.resource.data; }
-      function okInt(v, cap) { return v is int && v >= 0 && v <= cap; }
       allow read: if true;
-      // the owner writes their own entry; the admin (Shiv) may backfill anyone's entry from their saves,
-      // but only under the username that uid really owns
-      allow create, update: if signedIn()
-        && L().keys().hasOnly(['username', 'wins', 'logs', 'rebirths', 'acorns', 'at'])
-        && L().keys().hasAll(['username', 'wins', 'logs', 'rebirths', 'acorns', 'at'])
-        && L().username is string && L().username.size() <= 16
-        && ((isOwner(uid) && ownsName(L().username.lower()))
-          || (isShiv() && get(/databases/$(database)/documents/usernames/$(L().username.lower())).data.uid == uid))
-        && okInt(L().wins, 1000000) && okInt(L().rebirths, 1000) && okInt(L().acorns, 100000000)
-        && num(L().logs) && L().logs >= 0
-        && (resource == null || L().wins <= resource.data.wins + 20)
-        && L().at == request.time;
+      allow create, update: if okBoard(uid) && request.time < seasonStart();
+      allow delete: if false;
+    }
+    match /leaderboard2/{uid} {
+      allow read: if true;
+      allow create, update: if okBoard(uid) && request.time >= seasonStart();
       allow delete: if false;
     }
 
@@ -245,6 +255,28 @@ service cloud.firestore {
           && request.resource.data.at == request.time;
         allow update, delete: if false;
       }
+    }
+
+    // admin polls: meta/poll = {id, q, opts (2-4), at, by, ends} written only by Shiv; polls/{id}/votes/{uid} = {opt, at}:
+    // one vote per signed-in account, for the current poll, while it is open. Anyone signed in can count votes.
+    match /meta/poll {
+      allow read: if true;
+      allow create, update: if isShiv() && request.resource.data.keys().hasOnly(['id', 'q', 'opts', 'at', 'by', 'ends'])
+        && request.resource.data.id is string && request.resource.data.id.size() <= 20
+        && request.resource.data.q is string && request.resource.data.q.size() >= 1 && request.resource.data.q.size() <= 100
+        && request.resource.data.opts is list && request.resource.data.opts.size() >= 2 && request.resource.data.opts.size() <= 4
+        && request.resource.data.at == request.time && request.resource.data.by == request.auth.uid
+        && request.resource.data.ends is timestamp;
+      allow delete: if isShiv();
+    }
+    match /polls/{pid}/votes/{uid} {
+      function P() { return get(/databases/$(database)/documents/meta/poll).data; }
+      allow read: if signedIn();
+      allow create: if isOwner(uid) && request.resource.data.keys().hasOnly(['opt', 'at'])
+        && P().id == pid && request.time < P().ends
+        && request.resource.data.opt is int && request.resource.data.opt >= 0 && request.resource.data.opt < P().opts.size()
+        && request.resource.data.at == request.time;
+      allow update, delete: if false;
     }
 
     // global announcement: anyone reads, only the admin (Shiv) posts {text 1-140 chars, at = server time, by = own uid}

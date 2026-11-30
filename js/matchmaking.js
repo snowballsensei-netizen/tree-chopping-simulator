@@ -30,7 +30,7 @@
   const BOTS = [], BYLOW = {};
   (function build(){
     const r = rng(0x7c5e11), pick = a => a[Math.floor(r() * a.length)], num = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
-    const LB = TCS.leaderboard, cos = SLOTS.map(s => ((D.COSMETICS && D.COSMETICS[s]) || []).map(c => c.id));
+    const LB = TCS.leaderboard, cos = SLOTS.map(s => ((D.COSMETICS && D.COSMETICS[s]) || []).filter(c => !c.special).map(c => c.id));
     const forms = [
       () => pick(ADJ) + pick(NOUN),
       () => pick(NOUN) + '_' + num(1, 99),

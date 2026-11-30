@@ -134,7 +134,8 @@
       { id: 'cowboy',   name: 'Cowboy Hat',    color: 0x9a6233 },
       { id: 'viking',   name: 'Viking Helmet', color: 0xb8c0c8 },
       { id: 'propeller',name: 'Propeller Cap', color: 0x3a8cff },
-      { id: 'crown',    name: 'Crown',         color: 0xffd23a }
+      { id: 'crown',    name: 'Crown',         color: 0xffd23a },
+      { id: 'founder',  name: "Founder's Crown", color: 0x8a5cff, special: 'founder' }
     ],
     face: [
       { id: 'beard',    name: 'Full Beard',    color: 0x7a3f1d },
@@ -148,6 +149,10 @@
       { id: 'rainboots',  name: 'Rain Boots',   color: 0xffd400 },
       { id: 'rocketboots',name: 'Rocket Boots', color: 0xd0d6dc },
       { id: 'goldboots',  name: 'Golden Boots', color: 0xffcc22 }
+    ],
+    // back slot: only shown to players who own something for it
+    back: [
+      { id: 'shadowwings', name: 'Shadow Champion Wings', color: 0x9b5cff, special: 'champion' }
     ]
   };
 
@@ -197,16 +202,24 @@
     c.slot = slot;
     const a = ACH.find(x => x.cosmetic === c.id);
     c.unlock = a ? a.id : null;
-    c.unlockText = a ? a.desc : '';
+    c.unlockText = a ? a.desc : c.special === 'founder' ? 'Season 1: on a Dimension 1 leaderboard' : c.special === 'champion' ? 'Season 1: top 3 on a Dimension 1 leaderboard' : '';
   }));
 
+  /* Season 1: the Shadow Realm (dimension 2) opens at 9 PM Eastern, Dec 1 2026 (EST = UTC-5), the same moment everywhere.
+     Tests: ?season=now (only with ?local or ?emu) opens it on this client a minute ago. Keep in sync with firestore.rules (leaderboard / leaderboard2). */
+  const SEASON_REAL = Date.UTC(2026, 11, 2, 2, 0, 0);
+  const SEASON_AT = (typeof location !== 'undefined' && /[?&](local|emu)\b/.test(location.search) && /[?&]season=now\b/.test(location.search)) ? Date.now() - 60000 : SEASON_REAL;
+  // Shadow Realm trees: dark bark, glowing leaves (one pair per stage species)
+  const SHADOW_LEAVES = [[0x8a5cff, 0x6a3fe0], [0x5fe3ff, 0x3cb6e0], [0x6b5cff, 0x4a3fd6], [0xff4fa8, 0xd93c8c], [0xff7ae0, 0xe05cc4], [0x9ff3ff, 0x6fd7f0], [0x7ef0ff, 0xff8ff3], [0xffd23f, 0xffb020]];
+
   TCS.data = {
+    SEASON_AT, SEASON_REAL, SHADOW_LEAVES,
     UPGRADES, TECH, SPECIES, SPECIES_TIER_MULT, STAGES, ECON, PERKS, PETS, EGG_COST: 12, PET_MAX: 5, COSMETICS, ACHIEVEMENTS: ACH,
     upgradeById: Object.fromEntries(UPGRADES.map(u => [u.id, u])),
     techById: Object.fromEntries(TECH.map(t => [t.id, t])),
     perkById: Object.fromEntries(PERKS.map(p => [p.id, p])),
     achById: Object.fromEntries(ACH.map(a => [a.id, a])),
-    cosmeticById: Object.fromEntries([].concat(COSMETICS.hat, COSMETICS.face, COSMETICS.boots).map(c => [c.id, c])),
+    cosmeticById: Object.fromEntries([].concat(COSMETICS.hat, COSMETICS.face, COSMETICS.boots, COSMETICS.back).map(c => [c.id, c])),
     // tunables
     PRICE_GROWTH: 1.2,
     REBIRTH_ALLOWED_UNMAXED: 8,   // move to the next stage when at most this many upgrades are not maxed
