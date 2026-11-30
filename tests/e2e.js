@@ -525,15 +525,45 @@ async function snapshot(page) {
       return { n: b.length, uniq: new Set(low).size, re: b.every(x => /^[A-Za-z0-9_]{4,16}$/.test(x.name)), lb: b.filter(x => TCS.leaderboard.isBot(x.name)).length,
         looks: b.every(x => x.stage >= 0 && x.stage <= 7 && x.cos.split('|').length === 3 && x.cos.split('|').every(c => !c || ids[c])), stages: new Set(b.map(x => x.stage)).size,
         isBot: TCS.mmBots.isBot(b[7].name.toUpperCase()) && !TCS.mmBots.isBot('nobody_here_x'), taken: TCS.accounts.validateUsername(b[3].name), btn: !!document.querySelector('#outfit-btns .mm-btn') }; });
-    check('300 matchmaking bots: unique, valid names, distinct from leaderboard bots, real cosmetics, names taken for sign-up, button in #outfit-btns',
-      pool.n === 300 && pool.uniq === 300 && pool.re && pool.lb === 0 && pool.looks && pool.stages === 8 && pool.isBot && pool.taken === 'Username taken' && pool.btn, pool);
+    check('800 matchmaking bots: unique, valid names, distinct from leaderboard bots, real cosmetics, names taken for sign-up, button in #outfit-btns',
+      pool.n === 800 && pool.uniq === 800 && pool.re && pool.lb === 0 && pool.looks && pool.stages === 8 && pool.isBot && pool.taken === 'Username taken' && pool.btn, pool);
+    {
+      const headSrc = require('child_process').execSync('git show HEAD:js/matchmaking.js', { cwd: path.join(__dirname, '..'), encoding: 'utf8' });
+      const same = await mp.evaluate(src => {
+        const fw = { addEventListener(){}, TCS: { bus: { on(){}, emit(){} }, data: TCS.data, util: TCS.util, leaderboard: TCS.leaderboard } };
+        new Function('window', src)(fw);
+        const old = fw.TCS.mm.bots, cur = TCS.mm.bots;
+        return { n: old.length, same: old.every((b, i) => b.name === cur[i].name && b.cos === cur[i].cos && b.stage === cur[i].stage && b.skill === cur[i].skill && cur[i].style === 'streak') };
+      }, headSrc);
+      check('first 300 matchmaking bots identical to the committed version (names, looks, streak style)', same.n === 300 && same.same, same);
+      const sty = await mp.evaluate(() => {
+        const nb = TCS.mm.bots.slice(300), cnt = { fast: 0, slow: 0, afk: 0 };
+        nb.forEach(b => cnt[b.style]++);
+        const sim = (b, seed, T) => { const p = TCS.mm.plan(b, 0, seed); let c = 0, mx = 0; for (let t = 0; t <= T; t += 0.04){ const w = Math.min(p.want(t), 250); c = Math.max(c, w); } return { cps: p.cps, chops: c, eff: Math.min(p.want(T), 250) / T }; };
+        const fast = nb.filter(b => b.style === 'fast'), slow = nb.filter(b => b.style === 'slow'), afk = nb.filter(b => b.style === 'afk');
+        const fe = fast.map((b, i) => TCS.mm.plan(b, 0, i * 77 + 1).want(8) / 8), se = slow.map((b, i) => TCS.mm.plan(b, 0, i * 77 + 1).want(30) / 30);
+        // AFK vs the slowest slow bot over the same 60 s (several seeds each)
+        const slowMin = Math.min(...slow.map((b, i) => TCS.mm.plan(b, 0, i + 5).want(60)));
+        const afkMax = Math.max(...afk.flatMap((b, i) => [1, 2, 3].map(k => TCS.mm.plan(b, 0, i * 13 + k).want(60))));
+        const afkAvg = afk.reduce((a, b, i) => a + TCS.mm.plan(b, 0, i * 7 + 9).want(60), 0) / afk.length;
+        const modes = new Set(afk.slice(0, 30).flatMap((b, i) => [1, 2, 3, 4].map(k => TCS.mm.plan(b, 0, i * 31 + k).mode)));
+        const varies = afk.some(b => TCS.mm.plan(b, 0, 1).want(60) !== TCS.mm.plan(b, 0, 2).want(60));
+        return { cnt, fastMin: Math.min(...fe), fastMax: Math.max(...fe), slowMin: Math.min(...se), slowMax: Math.max(...se), slowMin60: slowMin, afkMax, afkAvg, modes: [...modes], varies };
+      });
+      const E = 1.5;
+      check('new 500 bot styles ~10/50/40 (fast/slow/afk)', sty.cnt.fast >= 30 && sty.cnt.fast <= 75 && sty.cnt.slow >= 210 && sty.cnt.slow <= 290 && sty.cnt.afk >= 160 && sty.cnt.afk <= 240, sty.cnt);
+      check('fast bots: effective CPS above the old top band minimum (27/1.5), at most 46.5/1.5', sty.fastMin > 27 / E && sty.fastMax <= 46.5 / E + 0.5, sty);
+      check('slow bots: effective CPS in 4-9 taps/s eased (+-jitter)', sty.slowMin >= 3.5 / E && sty.slowMax <= 9.5 / E, sty);
+      check('AFK bots: far fewer chops than the slowest slow bot over 60 s, all three behaviours, vary per match',
+        sty.afkMax < sty.slowMin60 && sty.afkAvg < sty.slowMin60 * 0.5 && sty.modes.length === 3 && sty.varies, sty);
+    }
     const cps = await mp.evaluate(() => ({ m5: TCS.mm.cpsFor(-5), z: TCS.mm.cpsFor(0), p8: TCS.mm.cpsFor(8), lo: TCS.mm.cpsFor(-99), hi: TCS.mm.cpsFor(99), m2: TCS.mm.cpsFor(-2), p5: TCS.mm.cpsFor(5), p6: TCS.mm.cpsFor(6) }));
     // bands 10-18 / 19-26 / 27-40, eased 1.5x
     const E = 1.5;
     check('bot CPS tiers (bands / 1.5): streak -5 in 6.7-12, 0 in 12.7-17.3, +8 in 18-26.7', cps.m5 >= 10 / E && cps.m5 <= 18 / E && cps.z >= 19 / E && cps.z <= 26 / E && cps.p8 >= 27 / E && cps.p8 <= 40 / E &&
       cps.lo === 10 / E && cps.hi === 40 / E && cps.m2 === 18 / E && cps.p5 === 26 / E && cps.p6 === 27 / E, cps);
     // real queue (3-9 s) via the M key
-    await mp.evaluate(() => { TCS.state.data.wood = 1e6; window.__mmEv = 0; TCS.bus.on('duelResult', () => window.__mmEv++); });
+    await mp.evaluate(() => { TCS.state.data.wood = 1e6; window.__mmEv = 0; TCS.bus.on('duelResult', () => window.__mmEv++); TCS.mm._test.bot = 0; });
     await mp.keyboard.press('KeyM'); await mp.waitForTimeout(1300);
     const sc = await mp.evaluate(() => { const c = document.getElementById('mm-card'); return { st: TCS.mm.state, txt: c && c.textContent, spin: !!(c && c.querySelector('.mm-spin')), x: !!(c && c.querySelector('.mm-x')) }; });
     check('M opens the searching card (spinner, timer, ×, stakes, record)', sc.st === 'searching' && /Searching for opponent/.test(sc.txt) && /0:01/.test(sc.txt) && /Win \+.*Lose −/.test(sc.txt) && /Record 0–0 · Streak/.test(sc.txt) && sc.spin && sc.x, sc);

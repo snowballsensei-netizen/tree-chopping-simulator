@@ -182,7 +182,7 @@
   FR.look = look;
   FR.writePresence = () => writePresence();
 
-  let me = null, unsubs = [], presTimer = null, ui = null;
+  let me = null, unsubs = [], presTimer = null, botTimer = null, ui = null;
   const dref = id => F.doc(db, 'duels', id);
 
   /* ---------- lifecycle ---------- */
@@ -193,7 +193,7 @@
     L(F.collection(db, 'friends', me, 'list'), qs => {
       const next = {};
       qs.forEach(d => { const o = FR.friends[d.id] || {}; next[d.id] = Object.assign(o, { uid: d.id, username: d.data().username }); });
-      FR.friends = next; refreshPresence(); render();
+      FR.friends = next; addBots(); refreshPresence(); render();
     });
     L(F.query(F.collection(db, 'friendReqs'), F.where('to', '==', me)), qs => {
       const next = {}; qs.forEach(d => { const r = d.data(); next[r.from] = { uid: r.from, username: r.fromName }; });
@@ -211,12 +211,14 @@
     L(F.query(F.collection(db, 'duels'), F.where('b', '==', me)), onDuels);
     writePresence();
     presTimer = setInterval(() => { writePresence(); refreshPresence(); sweep(); }, 60000);
+    loadBots(); botTimer = setInterval(botTick, 3000); settleBotDuel();
     render();
   }
   function stop(){
     if (FR.live) endLive(true);
     unsubs.forEach(u => { try { u(); } catch(e){} }); unsubs = [];
     if (presTimer){ clearInterval(presTimer); presTimer = null; }
+    if (botTimer){ clearInterval(botTimer); botTimer = null; }
     // withdraw my own unanswered challenges
     Object.values(FR.duels).forEach(d => { if (d.a === me && d.status === 'pending') F.updateDoc(dref(d.id), { status: 'cancelled' }).catch(() => {}); });
     FR.active = false; FR.friends = {}; FR.incoming = {}; FR.duels = {}; me = null;
@@ -236,7 +238,7 @@
     try { const s = await F.getDoc(F.doc(db, 'presence', uid)); return s.exists() ? s.data() : null; } catch(e){ return null; }
   }
   function refreshPresence(){
-    Object.keys(FR.friends).forEach(uid => presenceOf(uid).then(p => {
+    Object.keys(FR.friends).filter(uid => !isBotUid(uid)).forEach(uid => presenceOf(uid).then(p => {
       const f = FR.friends[uid]; if (!f) return;
       const on = !!p && Date.now() - ms(p.lastSeen) < ONLINE_MS;
       if (f.online !== on){ f.online = on; render(); }
@@ -249,6 +251,7 @@
     const LB = TCS.leaderboard;
     const mmBot = TCS.mmBots && TCS.mmBots.isBot(lower);   // matchmaking opponents (js/matchmaking.js) too
     if (!mmBot && (!LB || !LB.isBot || !LB.isBot(lower))) return err('No such player');
+    if (!mmBot) return lbBotRequest(lower);
     const key = 'tcs_botreq_' + me, sent = TCS.store.getJSON(key, []);
     const list = Array.isArray(sent) ? sent : [];
     if (list.indexOf(lower) >= 0) return err('Already sent');
@@ -289,17 +292,163 @@
   };
   FR.decline = function(from){ return F.deleteDoc(F.doc(db, 'friendReqs', from + '_' + me)).then(() => ({ ok: true }), () => err('Failed')); };
   FR.remove = async function(uid){
+    if (isBotUid(uid)) return removeBot(uid);
     try {
       await Promise.all([F.deleteDoc(F.doc(db, 'friends', me, 'list', uid)), F.deleteDoc(F.doc(db, 'friends', uid, 'list', me))]);
       return { ok: true };
     } catch(e){ return err('Failed'); }
   };
 
+  /* ---------- leaderboard bot friends (client-side only, never in Firestore) ----------
+     A request to a leaderboard bot looks sent; ~12% accept after 30 s..10 min (decided at send), the rest stay pending forever.
+     Stored per account: localStorage 'tcs_botfr_<uid>' + S.data.botFriends (syncs with the cloud save), merged per entry by newest t.
+     entry {n: name, s: sentAt, a: acceptAt (0 = never), ok: accepted, t: last change, rm: removed}. Friend uid = 'bot:<lower>'.
+     Online = LB.botOnline (inside the bot's daily play session). Duels: wager like friends, the bot accepts after 1.5-4 s and races
+     with a matchmaking plan (TCS.mm.plan); payout +/- the wager, 'duelResult' {bot:true}. Bots never chat. */
+  const BOT_ACCEPT = 0.12;
+  FR._botAccept = null;     // test hooks: accept chance override (1 = always), accept delay ms, duel accept delay ms, bot cps
+  FR._botDelay = null; FR._botDuelDelay = null; FR._botCps = null;
+  const isBotUid = uid => String(uid || '').indexOf('bot:') === 0;
+  const botKey = () => 'tcs_botfr_' + me;
+  let bots = {};
+  function mergeInto(dst, src){
+    if (!src || typeof src !== 'object') return;
+    Object.keys(src).forEach(k => { const e = src[k]; if (!e || typeof e !== 'object' || !e.n) return; if (!dst[k] || (+e.t || 0) > (+dst[k].t || 0)) dst[k] = Object.assign({}, e); });
+  }
+  function loadBots(){
+    bots = {};
+    mergeInto(bots, TCS.store.getJSON(botKey(), {}));
+    if (S().loaded) mergeInto(bots, S().data.botFriends);
+    saveBots(true); botTick();
+  }
+  function saveBots(quiet){
+    if (!me) return;
+    TCS.store.setJSON(botKey(), bots);
+    if (S().loaded){ S().data.botFriends = JSON.parse(JSON.stringify(bots)); if (!quiet) S().save(); }
+  }
+  const botOn = f => !!(TCS.leaderboard && TCS.leaderboard.botOnline && TCS.leaderboard.botOnline(f.username));
+  function addBots(){
+    Object.keys(FR.friends).forEach(k => { const e = bots[k.slice(4)]; if (isBotUid(k) && !(e && e.ok && !e.rm)) delete FR.friends[k]; });
+    Object.keys(bots).forEach(k => {
+      const e = bots[k]; if (!e.ok || e.rm) return;
+      const uid = 'bot:' + k, f = FR.friends[uid] || (FR.friends[uid] = { uid, username: e.n, bot: true });
+      f.online = botOn(f);
+    });
+  }
+  const botSig = () => Object.values(FR.friends).filter(f => f.bot).map(f => f.uid + f.online).join(',');
+  function botTick(){
+    if (!FR.active) return;
+    const now = Date.now(); let changed = false;
+    Object.keys(bots).forEach(k => {
+      const e = bots[k];
+      if (!e.ok && !e.rm && e.a && now >= e.a){ e.ok = true; e.t = now; changed = true; toast('<b>' + esc(e.n) + '</b> accepted your friend request'); sfx('toast'); }
+    });
+    if (changed) saveBots();
+    const before = botSig();
+    addBots();
+    if (changed || before !== botSig()) render();
+  }
+  FR._botTick = () => botTick();
+  function lbBotRequest(lower){
+    const e = bots[lower];
+    if (e && !e.rm) return err(e.ok ? 'Already friends' : 'Already sent');
+    const now = Date.now(), yes = Math.random() < (FR._botAccept != null ? FR._botAccept : BOT_ACCEPT);
+    const delay = FR._botDelay != null ? FR._botDelay : 30000 + Math.random() * 570000;
+    bots[lower] = { n: TCS.leaderboard.botName(lower), s: now, a: yes ? now + delay : 0, ok: false, t: now };
+    saveBots();
+    if (yes) setTimeout(botTick, delay + 50);
+    return { ok: true, sent: true };
+  }
+  function removeBot(uid){
+    const e = bots[uid.slice(4)];
+    if (e){ e.rm = true; e.ok = false; e.a = 0; e.t = Date.now(); saveBots(); }
+    delete FR.friends[uid]; render();
+    return Promise.resolve({ ok: true });
+  }
+  // bot speed from its leaderboard skill (0.35..0.95), seeded by bot id: mostly 'slow', some streak-band, a few 'fast'
+  function botStyle(name){
+    const LB = TCS.leaderboard, n = LB.botName(name), b = LB.bots.find(x => x.name === n);
+    const r = k => { let a = (Math.imul(b.i + 1, 2654435761) + k) >>> 0; a ^= a >>> 15; a = Math.imul(a, 0x2c1b3c6d); a ^= a >>> 12; a = Math.imul(a, 0x297a2d39); a ^= a >>> 15; return (a >>> 0) / 4294967296; };
+    const s = b.skill, u = r(1);
+    const style = s >= 0.85 && u < 0.5 ? 'fast' : s >= 0.65 ? 'streak' : 'slow';
+    const rate = style === 'fast' ? 30 + 15 * r(2) : 4 + 5 * Math.min(1, Math.max(0, (s - 0.35) / 0.3));
+    return { name: n, style, rate, skill: Math.max(-1, Math.min(1, (s - 0.65) / 0.3 * 2 - 1)), stage: Math.floor(r(3) * 8), cos: '' };
+  }
+  FR._botStyle = botStyle;
+  async function challengeBot(f, kind, amount){
+    kind = kind === 'acorns' ? 'acorns' : 'logs';
+    amount = typeof amount === 'string' ? parseAmount(amount) : Math.floor(amount);
+    if (!(amount > 0)) return err('Enter an amount');
+    if (bal(kind) < amount) return err('Not enough ' + unit(kind));
+    if (busy() || FR._botPending || (TCS.mm && TCS.mm.state !== 'idle')) return err('Already in a duel');
+    if (!botOn(f)) return err(f.username + ' is offline');
+    FR._botPending = true;
+    const wait = FR._botDuelDelay != null ? FR._botDuelDelay : 1500 + Math.random() * 2500;
+    setTimeout(() => { FR._botPending = false; startBotDuel(f, kind, amount); }, wait);
+    return { ok: true, bot: true };
+  }
+  function startBotDuel(f, kind, amount){
+    if (!FR.active || busy() || bal(kind) < amount || TCS.duel || !S().loaded) return toast('Duel with ' + esc(f.username) + ' cancelled');
+    const MM = TCS.mm, bot = botStyle(f.username);
+    const keep = MM._test.cps; if (FR._botCps != null) MM._test.cps = FR._botCps;
+    const P = MM.plan(bot, 0, Math.floor(Math.random() * 4294967296));
+    MM._test.cps = keep;
+    sfx('toast');
+    const id = 'bot' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    S().data.botDuel = { id, kind, amount }; S().save();   // closing the tab mid-duel = a loss next load
+    close();
+    const L = FR.live = { id, bot: true, name: bot.name, style: bot.style, kind, amount, plan: P, recent: [], mine: 0, opp: 0, goAt: performance.now() + CD, introAge: 0, done: false, paid: false,
+      meName: C.username || 'You', opName: bot.name, wagerHtml: U.fmt(amount) + ' <i class="dc-ic">' + icon(kind) + '</i>',
+      me: look(), op: { stage: bot.stage, cos: bot.cos }, onChop: () => FR.chop(), onClose: () => liveClosed(L) };
+    if (!DV.open(L)){ FR.live = null; delete S().data.botDuel; S().save(); return; }
+    L.timer = setInterval(() => botDuelTick(L), 40);
+  }
+  function botDuelTick(L){
+    if (FR.live !== L || L.done) return;
+    const now = performance.now();
+    if (now >= L.goAt){
+      const want = L.plan.want((now - L.goAt) / 1000);
+      L.recent = L.recent.filter(x => now - x < 1000);
+      let add = 0;
+      while (L.opp + add < Math.min(want, HP) && L.recent.length < L.plan.max){ L.recent.push(now); add++; }
+      if (add > 0){ L.opp += add; DV.opChop(add); if (L.opp >= HP){ DV.fall('op'); botFinish(L, false); } }
+    }
+    DV.draw();
+  }
+  function botPay(won, kind, amount, id){
+    const s = S(), data = s.data;
+    let delta = amount;
+    if (kind === 'acorns'){ if (won) data.acorns += delta; else { delta = Math.min(delta, data.acorns); data.acorns -= delta; } }
+    else { if (won) data.wood += delta; else { delta = Math.min(delta, data.wood); data.wood = Math.max(0, data.wood - delta); } }
+    if (won) data.duelWins = (data.duelWins || 0) + 1;
+    delete data.botDuel;
+    s.save();
+    bus.emit('duelResult', { id, won, kind, amount, bot: true });
+    try { Promise.resolve(C.flush()).catch(() => {}); } catch(e){}
+    writePresence();
+  }
+  function botFinish(L, won){
+    if (L.paid) return;
+    L.paid = true; L.done = true; clearInterval(L.timer);
+    const m = S().data.botDuel; if (!m || m.id !== L.id) return;
+    botPay(won, L.kind, L.amount, L.id);
+    const line = (won ? '+' : '−') + U.fmt(L.amount) + ' ' + unit(L.kind, L.amount);
+    DV.result({ won, line, msg: (won ? 'You won ' : 'You lost ') + line });
+  }
+  function settleBotDuel(){
+    if (!S().loaded) return;
+    const m = S().data.botDuel;
+    if (!m || typeof m !== 'object'){ delete S().data.botDuel; return; }
+    botPay(false, m.kind, m.amount, m.id);
+    setTimeout(() => toast('Left a duel: counted as a loss'), 1200);
+  }
+
   /* ---------- duels: send / answer ---------- */
   const busy = () => Object.values(FR.duels).some(d => d.status === 'accepted' && !d.winner) || !!FR.live;
   FR.challenge = async function(uid, kind, amount){
     const f = FR.friends[uid];
     if (!FR.active || !f) return err('Not a friend');
+    if (f.bot) return challengeBot(f, kind, amount);
     kind = kind === 'acorns' ? 'acorns' : 'logs';
     amount = typeof amount === 'string' ? parseAmount(amount) : Math.floor(amount);
     if (!(amount > 0)) return err('Enter an amount');
@@ -441,6 +590,7 @@
   }
   FR.chop = function(){
     const L = FR.live; if (!L || DV.L !== L || L.done || L.mine >= HP) return false;
+    if (L.bot){ if (!DV.tryChop()) return false; if (L.mine >= HP) botFinish(L, true); return true; }
     if (!DV.tryChop()) return false;
     if (L.mine >= HP) finish();
     return true;
@@ -500,7 +650,7 @@
     const req = Object.values(FR.incoming).map(r => '<div class="fr-row req" data-uid="' + esc(r.uid) + '"><span class="fr-name">' + esc(r.username) + '</span>' +
       '<button class="fr-ic ok" data-act="acc" title="Accept">✓</button><button class="fr-ic no" data-act="dec" title="Decline">✕</button></div>').join('');
     const fr = Object.values(FR.friends).sort((a, b) => (!!b.online - !!a.online) || a.username.localeCompare(b.username)).map(f =>
-      '<div class="fr-row" data-uid="' + esc(f.uid) + '"><i class="fr-on' + (f.online ? ' on' : '') + '"></i><span class="fr-name">' + esc(f.username) + '</span>' +
+      '<div class="fr-row' + (f.bot ? ' bot' : '') + '" data-uid="' + esc(f.uid) + '"><i class="fr-on' + (f.online ? ' on' : '') + '"></i><span class="fr-name">' + esc(f.username) + '</span>' +
       '<button class="fr-x" data-act="rm" title="Remove friend">×</button><button class="fr-ic duel" data-act="duel" title="Challenge">⚔</button></div>').join('');
     ui.list.innerHTML = req + fr;
     ui.list.querySelectorAll('.fr-row:not(.req)').forEach(row => {   // long-press reveals the tiny remove ×
@@ -516,7 +666,7 @@
     if (act === 'acc') FR.accept(uid).then(r => say(r.ok ? 'Friends!' : r.error));
     else if (act === 'dec') FR.decline(uid);
     else if (act === 'rm') FR.remove(uid);
-    else if (act === 'duel') wagerRow(row, uid);
+    else if (act === 'duel'){ const f = FR.friends[uid]; if (f && f.bot && !botOn(f)) say(f.username + ' is offline'); else wagerRow(row, uid); }
     else if (act === 'kind'){ row._kind = row._kind === 'acorns' ? 'logs' : 'acorns'; b.innerHTML = icon(row._kind); b.title = row._kind; row.querySelector('input').focus(); }
   }
   function wagerRow(row, uid){

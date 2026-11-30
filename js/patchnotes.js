@@ -5,12 +5,14 @@
   const TCS = window.TCS, KEY = 'tcs_patch_seen';
   // Season 1 notes appear (as a new update) only once the season has started (data.js SEASON_AT)
   const S1 = !!(TCS.data && Date.now() >= TCS.data.SEASON_AT);
-  const VERSION = S1 ? '2026-12-01-s1' : '2026-11-30b';
+  const VERSION = S1 ? '2026-12-01-s1' : '2026-11-30c';
   const NOTES = (S1 ? [
     ['🌙', 'Season 1: the Shadow Realm', 'A new dimension is open - tap the portal. Everyone starts at 0%, your old progress stays safe'],
     ['👑', "Founder's Crown", 'Everyone who was on a Dimension 1 leaderboard when Season 1 started got an exclusive crown'],
     ['🪽', 'Shadow Champion Wings', 'The top 3 of every Dimension 1 leaderboard also got glowing wings no one else will ever have']
   ] : []).concat([
+    ['🤖', 'Bot friends', 'Send friend requests to leaderboard players - some might accept, and you can duel them when they are online'],
+    ['⚔️', '500 new rivals', 'Matchmaking now has 800 lumberjacks - some lightning fast, lots of slowpokes and AFKers'],
     ['📊', 'Polls', 'Vote in polls right from the top of your screen'],
     ['⚙️', 'Settings button', 'Settings now has its own button (great on phones)'],
     ['💬', 'Friend chat', 'Tap the chat bubble next to a friend to message them — no cursing allowed!'],

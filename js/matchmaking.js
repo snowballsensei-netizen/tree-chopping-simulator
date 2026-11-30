@@ -1,13 +1,18 @@
-/* matchmaking.js — "Find match": queue up and duel one of 300 bot lumberjacks in the friend-duel race (every mode, no friends needed).
+/* matchmaking.js — "Find match": queue up and duel one of 800 bot lumberjacks in the friend-duel race (every mode, no friends needed).
    Flow: crossed-swords button in #outfit-btns or M -> searching card (spinner, elapsed time, ×, stakes, record) for 3-9 s -> "Match found!"
    -> the shared duel overlay (TCS.duelView in js/friends.js: VS intro, READY/SET/GO, both 3D vignettes, battle music, DUEL_HP race, outro).
-   Nothing touches Firestore. Bot speed follows the player's matchmaking streak (cpsFor), with ±1.5 CPS per-match jitter and a bursty rhythm.
+   Nothing touches Firestore. Bots 0-299 ('streak' style): speed follows the player's matchmaking streak (cpsFor), ±1.5 CPS jitter, bursty rhythm.
+   Bots 300-799 have a fixed seeded style (all rates below are before EASE = 1.5):
+     'fast' (~10%): 30-45 taps/s per bot (±1.5 per match), same bursty rhythm -> 20-30 eased, above every streak band.
+     'slow' (~50%): 4-9 taps/s per bot (±0.5 per match), steady with jitter -> 2.7-6 eased.
+     'afk'  (~40%): per match one of: short bursts with long pauses / bursts then quits for good / a few taps then nothing.
+                    Its chop count is always capped at AFK_CAP*t (1.6 eased/s, below the slowest slow bot), so it never outruns one.
    Stakes: win = 45 min of production (TCS.daily.minutesOfLogs, with its new-player floor) + duelWins++ + 'duelResult' {won:true};
            lose = 15 min of production, capped at 50% of the logs held. Save: data.mm = {wins, losses, streak, best, live}; live is the
            in-progress marker (closing the tab mid-match = a loss on the next load). Esc / × cancels a search for free.
-   Bot names: their own 300 (distinct from the leaderboard bots, js/leaderboard.js isBot names are skipped); TCS.mmBots.isBot(name) makes them
+   Bot names: their own 800 (first 300 unchanged; the next 500 continue the same seeded stream; distinct from the leaderboard bots, js/leaderboard.js isBot names are skipped); TCS.mmBots.isBot(name) makes them
    "taken" for sign-up (accounts.js) and friend requests to them look sent (friends.js).
-   API (TCS.mm): bots, cpsFor(streak), stakes(), available(), find(opts), cancel(), toggle(), chop(), state, live, _test {searchMs, cps} */
+   API (TCS.mm): bots, cpsFor(streak), plan(bot, streak, seed) -> {cps, max, want(t)}, stakes(), available(), find(opts), cancel(), toggle(), chop(), state, live, _test {searchMs, cps} */
 (function(){
   const TCS = window.TCS, bus = TCS.bus, D = TCS.data, U = TCS.util;
   const HP = D.DUEL_HP || 250, CD = (D.DUEL_COUNTDOWN || 4.5) * 1000;
@@ -17,7 +22,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
   const sfx = n => { try { TCS.audio.play(n); } catch(e){} };
 
-  /* ---------- the 300 bots (deterministic) ---------- */
+  /* ---------- the 800 bots (deterministic) ---------- */
   function rng(seed){ let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   const ADJ = ['Sneaky','Lazy','Silent','Rapid','Frosty','Mighty','Crispy','Fuzzy','Wild','Lucky','Salty','Sleepy','Turbo','Hyper','Cosmic','Pixel','Rusty',
     'Shadow','Golden','Tiny','Swift','Grumpy','Happy','Spicy','Chill','Noble','Brave','Clever','Dizzy','Epic','Jolly','Mystic','Neon','Quick','Royal','Sunny',
@@ -53,7 +58,22 @@
       const low = name.toLowerCase();
       if (!/^[A-Za-z0-9_]{4,16}$/.test(name) || BYLOW[low] || (LB && LB.isBot && LB.isBot(low))) continue;
       const look = SLOTS.map((s, k) => cos[k].length && r() < 0.6 ? pick(cos[k]) : '').join('|');
-      const bot = { name, stage: Math.min(7, Math.floor(Math.pow(r(), 0.8) * 8)), cos: look, skill: r() * 2 - 1 };   // skill -> ±1.5 CPS jitter
+      const bot = { name, stage: Math.min(7, Math.floor(Math.pow(r(), 0.8) * 8)), cos: look, skill: r() * 2 - 1, style: 'streak' };   // skill -> ±1.5 CPS jitter
+      BOTS.push(bot); BYLOW[low] = bot;
+      if (BOTS.length === 300) break;
+    }
+    // 500 more from the same name stream (so the first 300 never change); styles/rates from their own seed
+    const rs = rng(0x51e5b07);
+    guard = 0;
+    while (BOTS.length < 800 && guard++ < 60000){
+      const name = forms[Math.floor(r() * forms.length)]();
+      const low = name.toLowerCase();
+      if (!/^[A-Za-z0-9_]{4,16}$/.test(name) || BYLOW[low] || (LB && LB.isBot && LB.isBot(low))) continue;
+      const look = SLOTS.map((s, k) => cos[k].length && r() < 0.6 ? pick(cos[k]) : '').join('|');
+      const bot = { name, stage: Math.min(7, Math.floor(Math.pow(r(), 0.8) * 8)), cos: look, skill: r() * 2 - 1 };
+      const k = rs();
+      bot.style = k < 0.1 ? 'fast' : k < 0.6 ? 'slow' : 'afk';
+      bot.rate = bot.style === 'fast' ? 30 + rs() * 15 : bot.style === 'slow' ? 4 + rs() * 5 : 4 + rs() * 4;   // taps/s before EASE
       BOTS.push(bot); BYLOW[low] = bot;
     }
   })();
@@ -63,7 +83,7 @@
     byName: name => BYLOW[String(name || '').trim().toLowerCase()] || null
   };
 
-  const MM = TCS.mm = { bots: BOTS, state: 'idle', live: null, _test: { searchMs: null, cps: null } };
+  const MM = TCS.mm = { bots: BOTS, state: 'idle', live: null, _test: { searchMs: null, cps: null, bot: null } };
 
   /* ---------- bot speed ---------- */
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -77,6 +97,43 @@
     return band / EASE;
   }
   MM.cpsFor = cpsFor;
+  const AFK_CAP = 1.6;   // eased chops/s an AFK bot can never exceed on average (slowest slow bot: 4/1.5 = 2.67)
+  // per-match plan: cps (nominal eased rate), max (taps in any 1 s), want(t) = target cumulative chops t s after GO
+  function plan(bot, streak, seed){
+    const r = rng(seed >>> 0), style = bot.style || 'streak';
+    let cps;
+    if (style === 'fast') cps = (bot.rate + (r() * 2 - 1) * 1.5) / EASE;
+    else if (style === 'slow') cps = clamp(bot.rate + (r() * 2 - 1) * 0.5, 4, 9) / EASE;
+    else if (style === 'afk') cps = bot.rate / EASE;
+    else cps = Math.min(MAX_BOT, cpsFor(streak) + 1.5 * bot.skill / EASE);
+    if (MM._test.cps != null) cps = MM._test.cps;
+    const max = Math.max(MAX_BOT, Math.ceil(cps * 1.3));
+    cps = Math.max(0.1, Math.min(max, cps));
+    const ph = r() * 6.28, per = 1.6 + r() * 1.2;
+    if (style === 'afk' && MM._test.cps == null){
+      // timeline of [start, end] tapping windows at rate cps
+      const mode = ['bursts', 'quits', 'never'][Math.floor(r() * 3)], win = [];
+      let t = r() * 4;
+      const stopAt = mode === 'quits' ? 8 + r() * 30 : mode === 'never' ? r() * 3 : 1e9;
+      while (t < Math.min(stopAt, 600)){
+        const len = 0.6 + r() * 2;
+        win.push([t, Math.min(t + len, stopAt)]);
+        t += len + 4 + r() * 8;
+      }
+      return { style, mode, cps, max, want: tt => {
+        let c = 0;
+        for (const w of win){ if (tt <= w[0]) break; c += (Math.min(tt, w[1]) - w[0]) * cps; }
+        return Math.floor(Math.min(c, AFK_CAP * tt));
+      } };
+    }
+    const steady = style === 'slow';
+    const amp = steady ? 0.05 * cps * per / (2 * Math.PI) : Math.min(0.3 * cps, Math.max(0, max - cps)) * per / (2 * Math.PI);
+    return { style, cps, max, want: tt => {
+      const wobble = Math.sin(tt * 7.3 + ph * 2) * 0.6 + Math.sin(tt * 13.1 + ph) * 0.4;
+      return Math.floor(cps * tt + amp * Math.sin(2 * Math.PI * tt / per + ph) - amp * Math.sin(ph) + wobble - 0.4);
+    } };
+  }
+  MM.plan = plan;
 
   /* ---------- save record + stakes ---------- */
   function rec(){
@@ -194,7 +251,7 @@
     if (MM.state !== 'searching') return;
     if (!MM.available()){ MM.cancel(); return; }
     clearInterval(tick); tick = null;
-    const bot = BOTS[Math.floor(Math.random() * BOTS.length)];
+    const bot = MM._test.bot != null ? BOTS[MM._test.bot] : BOTS[Math.floor(Math.random() * BOTS.length)];
     MM.state = 'found'; MM.opponent = bot;
     if (card){
       card.classList.add('found');
@@ -210,8 +267,7 @@
     hideCard();
     if (!MM.available()){ MM.state = 'idle'; return; }
     const m = rec(), st = MM.stakes_ || stakes();
-    const target = MM._test.cps != null ? MM._test.cps : Math.min(MAX_BOT, cpsFor(m.streak) + 1.5 * bot.skill / EASE);
-    const cps = Math.max(0.1, Math.min(MAX_BOT, target));
+    const P = plan(bot, m.streak, Math.floor(Math.random() * 4294967296)), cps = P.cps;
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     m.live = { id, bot: bot.name, at: Date.now(), lose: st.lose };   // closing the tab from here on = a loss next load
     S().save();
@@ -220,10 +276,9 @@
       meName: (() => { const u = (S().profile && S().profile.username) || ''; return u && !/^guest$/i.test(u) ? u : 'You'; })(),
       opName: bot.name, wagerHtml: '+' + U.fmt(st.win) + ' / −' + U.fmt(st.lose) + ' <i class="dc-ic">' + ((TCS.ui && TCS.ui.ICONS && TCS.ui.ICONS.log) || '') + '</i>',
       me: TCS.duelView.look(), op: { stage: bot.stage, cos: bot.cos },
-      // rhythm: chops follow cps*t + a slow burst wave + small random wobble, so the average is exactly cps; never above MAX_BOT/s
-      ph: Math.random() * 6.28, per: 1.6 + Math.random() * 1.2, amp: 0, recent: [],
+      // rhythm from plan(): cps*t + burst wave + wobble (AFK: tapping windows), never above P.max taps/s
+      plan: P, recent: [],
       onChop: () => MM.chop(), onClose: () => closed(L) };
-    L.amp = Math.min(0.3 * cps, Math.max(0, MAX_BOT - cps)) * L.per / (2 * Math.PI);   // wave rate amplitude (chops) without passing MAX_BOT
     MM.state = 'live';
     if (!TCS.duelView.open(L)){ MM.state = 'idle'; MM.live = null; m.live = null; S().save(); return; }
     L.timer = setInterval(() => botTick(L), 40);
@@ -233,11 +288,10 @@
     const now = performance.now();
     if (now >= L.goAt){
       const t = (now - L.goAt) / 1000;
-      const wobble = Math.sin(t * 7.3 + L.ph * 2) * 0.6 + Math.sin(t * 13.1 + L.ph) * 0.4;
-      const want = Math.floor(L.cps * t + L.amp * Math.sin(2 * Math.PI * t / L.per + L.ph) - L.amp * Math.sin(L.ph) + wobble - 0.4);
+      const want = L.plan.want(t);
       L.recent = L.recent.filter(x => now - x < 1000);
       let add = 0;
-      while (L.opp + add < Math.min(want, HP) && L.recent.length < MAX_BOT){ L.recent.push(now); add++; }
+      while (L.opp + add < Math.min(want, HP) && L.recent.length < L.plan.max){ L.recent.push(now); add++; }
       if (add > 0){
         L.opp += add; TCS.duelView.opChop(add);
         if (L.opp >= HP){ TCS.duelView.fall('op'); finish(L, false); }

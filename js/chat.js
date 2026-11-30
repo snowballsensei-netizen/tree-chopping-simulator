@@ -206,7 +206,7 @@
     const list = fp.querySelector('.fr-list');
     if (list && !list._chatObs){ list._chatObs = new MutationObserver(() => decorate()); list._chatObs.observe(list, { childList: true }); }
     if (fp.hidden) return;
-    fp.querySelectorAll('.fr-row[data-uid]:not(.req):not(.wager)').forEach(r => {
+    fp.querySelectorAll('.fr-row[data-uid]:not(.req):not(.wager):not(.bot)').forEach(r => {
       if (r.querySelector('.fr-ic.chat')) return;
       const b = document.createElement('button'); b.className = 'fr-ic chat'; b.title = 'Chat'; b.innerHTML = BUBBLE;
       const duel = r.querySelector('.fr-ic.duel'); r.insertBefore(b, duel || null);

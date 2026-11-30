@@ -11,12 +11,14 @@
 (function(){
   const TCS = window.TCS = window.TCS || {};
   const bus = TCS.bus;
-  const TICK_MS = 10000, TOP = 50, BOT_N = 190;
+  const TICK_MS = 10000, TOP = 50, BOT_N = 450, OLD_N = 190;   // bots 190+ (added Nov 30) are heavy grinders
   const STATS = ['wins', 'logs', 'rebirths', 'acorns'];
   const TITLES = { wins: 'Duel Wins', logs: 'Logs', rebirths: 'Rebirths', acorns: 'Acorns' };
   const EPOCH = Date.UTC(2026, 9, 1);   // day 0 of the bot timeline (2026-10-01)
-  // Dimension 1 bots play SPEED x faster from SPEED_FROM on (no jump: hours before it count once, hours after count SPEED times)
-  const SPEED = 2.5, SPEED_FROM_H = (Date.UTC(2026, 10, 30, 13, 0, 0) - EPOCH) / 3600000;   // 8 AM Eastern, Nov 30 2026
+  // Dimension 1 bots speed up in steps (no jumps: each step only multiplies the hours played after it):
+  // x2.5 from 8 AM Eastern Nov 30, x5 from 11:30 AM Eastern Nov 30
+  const SPEED_STEPS = [[(Date.UTC(2026, 10, 30, 13, 0, 0) - EPOCH) / 3600000, 2.5], [(Date.UTC(2026, 10, 30, 16, 30, 0) - EPOCH) / 3600000, 5]];
+  const SPEED_FROM_H = SPEED_STEPS[0][0];
   // Season 1 (data.js SEASON_AT): Dimension 1 boards freeze at that moment; the Shadow Realm boards (leaderboard2) start from 0
   const SEASON_AT = (TCS.data && TCS.data.SEASON_AT) || Date.UTC(2026, 11, 2, 2, 0, 0);
   const seasonOpen = () => Date.now() >= SEASON_AT;
@@ -99,6 +101,17 @@
     return makeNames().map((name, i) => {
       const r = mulberry(hash(i, 7) || 1);
       const lo = r(), r2 = r(), r3 = r(), r4 = r(), r5 = r(), r6 = r();
+      if (i >= OLD_N) return {   // grinders: start from 0 between Nov 30 and Dec 9 (day 60 = Nov 30), play hours a day, barely slow down
+        id: 'b' + i, i, name,
+        join: 60 + Math.floor(Math.pow(r2, 1.5) * 10),
+        hpd: 1.2 + 3.3 * Math.pow(lo, 1.3),
+        life: 30 + 60 * r3,
+        floor: 0.25 + 0.3 * r6,
+        skill: 0.6 + 0.35 * r4,
+        logK: Math.pow(10, (r5 - 0.5) * 0.8),
+        acK: 0.9 + 0.3 * r(),
+        duel: 0.8 + 10 * Math.pow(r(), 2.2)
+      };
       return {
         id: 'b' + i, i, name,
         join: Math.floor(-110 + Math.pow(r2, 1.4) * 520),   // join day (most already joined; a trickle keeps arriving)
@@ -145,7 +158,15 @@
     let H = hoursAt(b, tHours);
     // Shadow Realm bot days start 13 h before the opening (8 AM ET), so evening players start right away; only hours after it count
     if (dim === 2) H = tHours <= SHADOW_SHIFT_H ? 0 : H - hoursAt(b, SHADOW_SHIFT_H);
-    if (dim !== 2 && tHours > SPEED_FROM_H){ const H0 = hoursAt(b, SPEED_FROM_H); H = H0 + SPEED * (H - H0); }
+    if (dim !== 2 && tHours > SPEED_FROM_H){
+      let out = hoursAt(b, SPEED_STEPS[0][0]);
+      SPEED_STEPS.forEach(([from, k], j) => {
+        if (tHours <= from) return;
+        const to = j + 1 < SPEED_STEPS.length ? Math.min(tHours, SPEED_STEPS[j + 1][0]) : tHours;
+        out += k * (hoursAt(b, to) - hoursAt(b, from));
+      });
+      H = out;
+    }
     if (H <= 0) return null;
     const Rf = rebirthsOf(H * b.skill), R = Math.floor(Rf);
     return {
@@ -174,6 +195,18 @@
   const BOT_NAMES = {}; BOTS.forEach(b => { BOT_NAMES[b.name.toLowerCase()] = b.name; });
   LB.isBot = name => Object.prototype.hasOwnProperty.call(BOT_NAMES, String(name || '').trim().toLowerCase());
   LB.botName = name => BOT_NAMES[String(name || '').trim().toLowerCase()] || null;
+  // online = inside today's play session (the window where hoursAt advances), once the bot has joined
+  LB._onlineTest = null;   // test hook: {name(lower): true|false}
+  LB.botOnline = function(name, now){
+    const low = String(name || '').trim().toLowerCase();
+    if (LB._onlineTest && Object.prototype.hasOwnProperty.call(LB._onlineTest, low)) return !!LB._onlineTest[low];
+    const n = BOT_NAMES[low]; if (!n) return false;
+    const b = BOTS.find(x => x.name === n);
+    const t = ((now == null ? Date.now() : now) - EPOCH) / 3600000, dayAbs = Math.floor(t / DAY_H);
+    if (dayAbs - b.join < 0) return false;
+    const start = 8 + 15 * h01(b.i * 7919, dayAbs), len = 1 + 3 * h01(b.i * 104729 + 3, dayAbs), x = t - dayAbs * DAY_H;
+    return x >= start && x < start + len;
+  };
   if (typeof document === 'undefined' || !bus) return;   // node (tuning / tests): model only
 
   /* ---------- real players (cloud) ---------- */

@@ -561,6 +561,62 @@ const benign = t => /fonts\.(googleapis|gstatic)\.com|ERR_INTERNET|permission|PE
     const dw2 = { p: await P.page.evaluate(() => TCS.state.data.duelWins), q: await Q.page.evaluate(() => TCS.state.data.duelWins) };
     check('acorn duel win counted for P only', dw2.p === 1 && dw2.q === 1, dw2);
     check('acorn wager: winner +5, loser -5', da.ok && accA.ok && ap.a === 55 && aq.a === 15 && ap.r && ap.r.won && aq.r && !aq.r.won, { da, accA, ap, aq });
+    // ---- leaderboard bot friends (client-side): forced accept, list survives reload, no chat button, online schedule, duels
+    await P.page.waitForFunction(() => !TCS.friends.live && !TCS.duel, null, { timeout: 15000 }).catch(() => {});
+    const bn = await P.page.evaluate(() => { const LB = TCS.leaderboard; return [LB.bots[7].name, LB.bots[11].name]; });
+    const bl = bn[0].toLowerCase(), buid = 'bot:' + bl;
+    const breq = await P.page.evaluate(([a, b]) => { const FR = TCS.friends; FR._botAccept = 0; const r2 = FR.request(b); return r2.then(x => { FR._botAccept = 1; FR._botDelay = 600; return FR.request(a).then(y => [y, x]); }); }, bn);
+    await P.page.waitForFunction(u => !!TCS.friends.friends[u], buid, { timeout: 10000 }).catch(() => {});
+    check('bot friend request: "sent", accepted later (forced), declined one stays pending', breq[0].ok && breq[0].sent && breq[1].ok
+      && await P.page.evaluate(([u, l2]) => !!TCS.friends.friends[u] && TCS.friends.friends[u].bot && !TCS.friends.friends['bot:' + l2] && !!TCS.state.data.botFriends[u.slice(4)].ok, [buid, bn[1].toLowerCase()]), breq);
+    await P.page.keyboard.press('f');
+    await P.page.waitForSelector('#friends-panel .fr-row[data-uid="' + buid + '"]', { timeout: 5000 }).catch(() => {});
+    await P.page.waitForTimeout(800);
+    check('bot friend row shown without a chat button', await P.page.evaluate(u => { const r = document.querySelector('#friends-panel .fr-row[data-uid="' + u + '"]'); return !!r && !r.querySelector('.fr-ic.chat') && !!r.querySelector('.fr-ic.duel'); }, buid));
+    await P.page.evaluate(l => { TCS.leaderboard._onlineTest = { [l]: false }; TCS.friends._botTick(); }, bl);
+    await P.page.keyboard.press('Escape'); await P.page.keyboard.press('f');
+    await P.page.click('#friends-panel .fr-row[data-uid="' + buid + '"] [data-act=duel]').catch(() => {});
+    const offMsg = await P.page.evaluate(() => document.querySelector('#friends-panel .fr-msg').textContent);
+    const offR = await P.page.evaluate(u => TCS.friends.challenge(u, 'logs', 1000), buid);
+    check('offline bot friend cannot be dueled', /is offline/.test(offMsg) && !offR.ok && /offline/.test(offR.error), { offMsg, offR });
+    await P.page.keyboard.press('Escape');
+    // online = inside the session where hoursAt advances
+    const onl = await P.page.evaluate(() => {
+      const LB = TCS.leaderboard; LB._onlineTest = null; let bad = 0, on = 0, n = 0;
+      for (const b of LB.bots.slice(0, 40)) for (let h = 0; h < 48; h += 0.25) {
+        const ms = Date.UTC(2026, 10, 29) + h * 3600000, t = (ms - LB.EPOCH) / 3600000, o = LB.botOnline(b.name, ms);
+        if (typeof o !== 'boolean') bad++;
+        const adv = LB._hoursAt(b, t + 1e-6) > LB._hoursAt(b, t);
+        if (o !== adv) bad++; if (o) on++; n++;
+      }
+      return { bad, on, n, now: typeof LB.botOnline(LB.bots[0].name) };
+    });
+    check('LB.botOnline is a boolean matching the play schedule', onl.bad === 0 && onl.on > 0 && onl.on < onl.n && onl.now === 'boolean', onl);
+    // reload: bot friend still there
+    await P.page.evaluate(() => TCS.menu.switchProfile()); await P.page.reload();
+    await P.page.waitForFunction(() => window.TCS && TCS.ready && TCS.menu.screen === 'profiles', null, { timeout: 60000 });
+    await P.page.evaluate(() => TCS.menu.startGame(TCS.cloud.username, 0)); await loaded(P.page);
+    await P.page.waitForFunction(() => TCS.friends.active, null, { timeout: 10000 });
+    await P.page.waitForFunction(u => !!TCS.friends.friends[u], buid, { timeout: 10000 }).catch(() => {});
+    check('bot friend survives a reload', await P.page.evaluate(u => !!TCS.friends.friends[u] && !!TCS.state.data.botFriends[u.slice(4)], buid));
+    // duels vs the online bot: slow bot -> P wins +1000; fast bot -> P loses -1000
+    const botDuel = async (cps, chop) => {
+      await P.page.evaluate(([l, c]) => { window.__res = []; TCS.bus.on('duelResult', e => __res.push(e)); TCS.leaderboard._onlineTest = { [l]: true }; TCS.friends._botDuelDelay = 200; TCS.friends._botCps = c;
+        const d = TCS.state.data; d.wood = 1e6; TCS.state.save(); }, [bl, cps]);
+      const r = await P.page.evaluate(u => TCS.friends.challenge(u, 'logs', 1000), buid);
+      await P.page.waitForFunction(() => TCS.friends.live && TCS.friends.live.bot, null, { timeout: 8000 }).catch(() => {});
+      if (chop) await P.page.evaluate(() => new Promise(res => { const t = setInterval(() => { const L = TCS.friends.live; if (!L || L.done){ clearInterval(t); return res(); } TCS.friends.chop(); }, 55); }));
+      await P.page.waitForFunction(() => __res.length >= 1, null, { timeout: 60000 }).catch(() => {});
+      const out = await P.page.evaluate(() => ({ w: TCS.state.data.wood, r: __res[0], m: TCS.state.data.botDuel }));
+      await P.page.waitForFunction(() => !TCS.friends.live && !TCS.duel, null, { timeout: 15000 }).catch(() => {});
+      return Object.assign(out, { ok: r.ok });
+    };
+    const bw = await botDuel(0.5, true);
+    check('bot friend duel won: +1000 logs, duelResult fired', bw.ok && Math.abs(bw.w - (1e6 + 1000)) < 1 && bw.r && bw.r.won && bw.r.bot && bw.r.amount === 1000 && !bw.m, bw);
+    const bL = await botDuel(200, false);
+    check('bot friend duel lost: -1000 logs', bL.ok && Math.abs(bL.w - (1e6 - 1000)) < 1 && bL.r && !bL.r.won && !bL.m, bL);
+    const rmB = await P.page.evaluate(async u => { await TCS.friends.remove(u); return !TCS.friends.friends[u] && TCS.state.data.botFriends[u.slice(4)].rm; }, buid);
+    check('bot friend can be removed', rmB === true);
     await P.ctx.close(); await Q.ctx.close(); await R.ctx.close();
 
     check('no unexpected console errors', errs.length === 0, errs.slice(0, 5));
