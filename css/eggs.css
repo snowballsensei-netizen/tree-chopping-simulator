@@ -60,3 +60,13 @@
 #egg-reveal.mythic .er-name{animation:erShimmer 1.2s linear infinite}
 @keyframes erShimmer{0%,100%{color:#ff4fd8}25%{color:#ffc83a}50%{color:#5ec2ff}75%{color:#6fd043}}
 .eg-pet[data-id="phoenix"].has .eg-mult{animation:erShimmer 2s linear infinite}
+/* secret hatch: gold+white shimmering glow, sparkle halo, shimmering name, SECRET! banner */
+#egg-reveal.secret.open .er-glow{background:conic-gradient(#fff,#ffd23f,#fff8d0,#ffb000,#fff,#ffd23f,#fff);-webkit-mask:radial-gradient(circle,#000 0%,transparent 70%);mask:radial-gradient(circle,#000 0%,transparent 70%);filter:drop-shadow(0 0 24px #ffd23f);animation:erSpin 3s linear infinite,erGold 0.6s ease-in-out infinite alternate}
+#egg-reveal.secret{background:radial-gradient(circle,rgba(255,226,120,.35),rgba(0,0,0,.55) 70%)}
+#egg-reveal.secret .er-name{animation:erGoldTxt 0.8s linear infinite;text-shadow:0 0 18px #fff3b0}
+.er-secret{display:none}
+#egg-reveal.secret.open .er-secret{display:block;align-self:start;margin-top:12vh;font-size:44px;color:#fff;letter-spacing:4px;animation:erGoldTxt 0.5s linear infinite,erPulse .7s ease-in-out infinite alternate}
+@keyframes erGold{from{opacity:.75}to{opacity:1}}
+@keyframes erGoldTxt{0%,100%{color:#ffd23f}50%{color:#fff}}
+@keyframes erPulse{from{scale:1}to{scale:1.12}}
+.eg-pet[data-id="griffin"].has .eg-mult{animation:erGoldTxt 1.2s linear infinite}

@@ -58,6 +58,8 @@
     dragon: g('<path d="M11 13L8 3l8 7M29 13l3-10-8 7" fill="#ffc83a"/><path d="M6 21c0-8 6-12 14-12s14 4 14 12-6 14-14 14S6 29 6 21z" fill="#5ccf6a"/><ellipse cx="20" cy="28" rx="8" ry="5" fill="#b8f08a"/>' + eyes(19) + '<circle cx="17" cy="27" r="1.2" fill="' + INK + '" stroke="none"/><circle cx="23" cy="27" r="1.2" fill="' + INK + '" stroke="none"/><path d="M4 15l-2-5 6 3M36 15l2-5-6 3" fill="#3fae52"/>'),
     phoenix: g('<path d="M20 2c3 4 1 6 4 8 2-3 5-4 7-3-3 2-2 5-5 7M20 2c-3 4-1 6-4 8-2-3-5-4-7-3 3 2 2 5 5 7" fill="#ffc83a"/><path d="M7 22c0-8 6-12 13-12s13 4 13 12-6 13-13 13S7 30 7 22z" fill="#ff5a3a"/>' +
       '<ellipse cx="20" cy="29" rx="7" ry="4.5" fill="#ffc83a" stroke-width="2"/>' + eyes(19) + '<path d="M17 23l3-2 3 2-3 4z" fill="#ff9a3a" stroke-width="2"/><path d="M5 17l-3-4 6 1M35 17l3-4-6 1" fill="#ff9a3a"/>'),
+    griffin: g('<path d="M3 18c4-6 9-7 12-4-3 1-5 4-6 8zM37 18c-4-6-9-7-12-4 3 1 5 4 6 8z" fill="#ffc83a"/><path d="M8 24c0-7 5-11 12-11s12 4 12 11-5 12-12 12S8 31 8 24z" fill="#d9a05b"/>' +
+      '<path d="M11 12l-2-9 9 5zM29 12l2-9-9 5z" fill="#fff6dc"/><path d="M10 19c0-7 4-11 10-11s10 4 10 11-4 9-10 9-10-2-10-9z" fill="#fff6dc"/>' + eyes(17) + '<path d="M16 21h8l-4 6z" fill="#ff9a2a"/>'),
     lock: g('<rect x="9" y="18" width="22" height="16" rx="4" fill="#bbb"/><path d="M14 18v-4a6 6 0 0 1 12 0v4" fill="none"/>')
   };
   const uiIc = k => (TCS.ui && TCS.ui.ICONS && TCS.ui.ICONS[k]) || '';
@@ -101,6 +103,20 @@
         M.part('box', [0.28, 0.035, 0.18, 0.02], 0xffc83a, { parent: w, pos: [sd * 0.5, 0.15, -0.03], rot: [0, 0, sd * 0.6] }); w.userData.sd = sd; return w; });
       tail = new THREE.Group(); tail.position.set(0, 0.3, -0.25); body.add(tail);
       [-0.4, 0, 0.4].forEach((a, k) => M.part('cone', [0.06, 0.45, 6], k === 1 ? 0xffc83a : 0xff5a3a, { parent: tail, pos: [Math.sin(a) * 0.12, -0.05, -0.2], rot: [-Math.PI / 2 - 0.45, a, 0] }));
+    } else if (id === 'griffin'){                       // secret: eagle head on a lion body, golden wings, tufted tail
+      P('sphere', [0.28, 18, 14], 0xd9a05b, { pos: [0, 0.34, -0.02], scale: [0.95, 0.9, 1.2] });
+      P('sphere', [0.17, 14, 10], 0xfff6dc, { pos: [0, 0.4, 0.17], scale: [1, 1.1, 0.7], outline: false });
+      [-1, 1].forEach(sd => [0.14, -0.16].forEach(z => P('capsule', [0.055, 0.1], 0xd9a05b, { pos: [sd * 0.13, 0.1, z] })));
+      P('sphere', [0.22, 18, 14], 0xfff6dc, { pos: [0, 0.72, 0.14] });
+      P('cone', [0.075, 0.2, 8], 0xff9a2a, { pos: [0, 0.66, 0.4], rot: [Math.PI / 2 + 0.35, 0, 0] });
+      [-1, 1].forEach(sd => P('cone', [0.05, 0.16, 6], 0xfff6dc, { pos: [sd * 0.12, 0.94, 0.08], rot: [-0.3, 0, sd * -0.45] }));
+      eye(0.09, 0.78, 0.32, 0.045);
+      wings = [-1, 1].map(sd => { const w = new THREE.Group(); w.position.set(sd * 0.18, 0.5, -0.04); body.add(w);
+        M.part('box', [0.46, 0.035, 0.26, 0.02], 0xffc83a, { parent: w, pos: [sd * 0.23, 0.05, 0], rot: [0, 0, sd * 0.35] });
+        M.part('box', [0.28, 0.035, 0.2, 0.02], 0xffe27a, { parent: w, pos: [sd * 0.48, 0.15, -0.03], rot: [0, 0, sd * 0.6] }); w.userData.sd = sd; return w; });
+      tail = new THREE.Group(); tail.position.set(0, 0.32, -0.32); body.add(tail);
+      M.part('capsule', [0.04, 0.3], 0xd9a05b, { parent: tail, pos: [0, 0.08, -0.12], rot: [-0.8, 0, 0] });
+      M.part('sphere', [0.08, 10, 8], 0x9a6a32, { parent: tail, pos: [0, 0.2, -0.24] });
     } else {
       P('sphere', [0.3, 18, 14], 0x5ccf6a, { pos: [0, 0.34, 0], scale: [0.95, 0.9, 1.15] });
       P('sphere', [0.2, 14, 10], 0xb8f08a, { pos: [0, 0.3, 0.17], scale: [1, 1.1, 0.7], outline: false });
@@ -178,7 +194,8 @@
       '<div class="eg-top"><span class="eg-egg">' + ART.egg + '</span>' +
       '<button class="eg-hatch' + (can ? '' : ' off') + '"><span class="outlined outlined-sm">HATCH</span><span class="eg-cost"><i>' + uiIc('acorn') + '</i>' + D.EGG_COST + '</span></button>' +
       '<span class="eg-have"><i>' + uiIc('acorn') + '</i>' + U.fmt(Math.floor(d.acorns)) + '</span></div>' +
-      D.PETS.map(p => {
+      D.PETS.filter(p => !p.secret || level(p.id) > 0).map(p => {          // secret pets stay invisible until hatched
+
         const l = level(p.id), has = l > 0;
         return '<div class="eg-pet' + (has ? ' has' : '') + (shown === p.id ? ' on' : '') + '" data-id="' + p.id + '" style="--rc:' + p.color + '">' +
           '<span class="eg-ic">' + (has ? ART[p.id] : ART.lock) + '</span>' +
@@ -202,10 +219,11 @@
     const p = byId[r.id];
     reveal = document.createElement('div'); reveal.id = 'egg-reveal';
     if (p.rarity === 'Mythic') reveal.classList.add('mythic');
+    if (p.secret) reveal.classList.add('secret');
     reveal.innerHTML = '<div class="er-glow" style="--rc:' + p.color + '"></div><div class="er-egg">' + ART.egg + '</div>' +
       '<div class="er-pet">' + ART[r.id] + '</div>' +
-      '<div class="er-txt"><div class="er-name outlined" style="color:' + p.color + '">' + p.name + '</div>' +
-      '<div class="er-sub outlined outlined-sm">' + (r.refund ? 'Max level · +' + r.refund + ' acorns back' : r.isNew ? 'NEW! ' + p.rarity + ' · ' + xFmt(petMultOf(r.id)) + ' logs' : 'Level ' + r.level + '! ' + xFmt(petMultOf(r.id)) + ' logs') + '</div></div>';
+      (p.secret ? '<div class="er-secret outlined">SECRET!</div>' : '') + '<div class="er-txt"><div class="er-name outlined" style="color:' + p.color + '">' + p.name + '</div>' +
+      '<div class="er-sub outlined outlined-sm">' + (r.refund ? 'Max level · +' + r.refund + ' acorns back' : r.isNew ? (p.secret ? 'SECRET! ' : 'NEW! ') + p.rarity + ' · ' + xFmt(petMultOf(r.id)) + ' logs' : 'Level ' + r.level + '! ' + xFmt(petMultOf(r.id)) + ' logs') + '</div></div>';
     reveal.addEventListener('pointerdown', e => e.stopPropagation());
     reveal.addEventListener('click', e => { e.stopPropagation(); if (reveal && reveal.classList.contains('done')) endReveal(); });
     (document.getElementById('ui-layer') || document.body).appendChild(reveal);
