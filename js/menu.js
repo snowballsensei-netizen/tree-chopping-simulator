@@ -46,12 +46,38 @@
     root = document.createElement('div');
     root.id = 'menu-root';
     root.className = 'passthrough';
-    root.innerHTML = `<div class="menu-vignette"></div><div class="menu-online card-panel" aria-live="off"><i class="online-dot"></i><b class="online-n">0</b> <span><span class="online-pl">players </span>online</span></div><div class="menu-col"><div class="menu-logo">${LOGO_SVG}</div><div class="menu-panel card-panel" role="dialog"></div></div>`;
+    root.innerHTML = `<div class="menu-vignette"></div><div class="menu-online card-panel" aria-live="off"><i class="online-dot"></i><b class="online-n">0</b> <span><span class="online-pl">players </span>online</span></div><div class="season-cd card-panel"><div class="sc-title outlined">SEASON 1</div><div class="sc-time"></div><div class="sc-sub"></div></div><div class="menu-col"><div class="menu-logo">${LOGO_SVG}</div><div class="menu-panel card-panel" role="dialog"></div></div>`;
     document.getElementById('ui-layer').appendChild(root);
     logo = root.querySelector('.menu-logo');
     panel = root.querySelector('.menu-panel');
     panel.addEventListener('pointerdown', e => e.stopPropagation());
     startOnline(root.querySelector('.online-n'));
+    startSeason(root.querySelector('.season-cd'));
+  }
+
+  // Season 1 countdown on the title screen: 9 PM Eastern (EST, UTC-5), December 1 2026, the same moment for every player
+  const SEASON_AT = Date.UTC(2026, 11, 2, 2, 0, 0);
+  function startSeason(el){
+    const time = el.querySelector('.sc-time'), sub = el.querySelector('.sc-sub');
+    const pad = n => (n < 10 ? '0' : '') + n;
+    const unit = (n, l) => '<span class="sc-u"><b class="outlined">' + pad(n) + '</b><i>' + l + '</i></span>';
+    let done = null;
+    const tick = () => {
+      const left = Math.max(0, SEASON_AT - (TCS.menu._now ? TCS.menu._now() : Date.now())), live = left <= 0;
+      if (live !== done){
+        done = live;
+        el.classList.toggle('live', live);
+        sub.innerHTML = live
+          ? 'A <b>new dimension</b> is open! Everyone starts at <b>0%</b>.'
+          : 'A <b>new dimension</b> opens and everyone starts at <b>0%</b>. Everyone on the leaderboards now, in every category, gets a <b>special cosmetic</b> no one else will ever have.';
+      }
+      if (live){ time.innerHTML = '<span class="sc-now outlined">IS HERE!</span>'; return; }
+      const s = Math.floor(left / 1000);
+      time.innerHTML = unit(Math.floor(s / 86400), 'DAYS') + '<em>:</em>' + unit(Math.floor(s / 3600) % 24, 'HRS') + '<em>:</em>' +
+        unit(Math.floor(s / 60) % 60, 'MIN') + '<em>:</em>' + unit(s % 60, 'SEC');
+    };
+    tick(); setInterval(tick, 1000);
+    TCS.menu._seasonTick = tick;
   }
 
   // "players online" counter: drifts slowly within 500..2200, a new value every 10 s, counted up/down over ~2 s
