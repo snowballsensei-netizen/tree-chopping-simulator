@@ -315,3 +315,12 @@
 .bind-reset{font-family:var(--font);font-size:15px;border:0;background:none;cursor:pointer;padding:0}
 @media (hover:none) and (pointer:coarse){ .ctl-box{display:none} }
 .ann-text{width:100%;height:58px;resize:none;border:3px solid var(--ink);border-radius:10px;padding:6px 8px;font-family:var(--font);font-size:16px;background:#fff;color:var(--ink);user-select:text;-webkit-user-select:text}
+/* admin: online-now list (js/adminonline.js) */
+.adm-online{display:flex;flex-direction:column;gap:4px}
+.ao-n{font-size:16px}
+.ao-list{display:flex;flex-direction:column;gap:2px;max-height:180px;overflow-y:auto}
+.ao-row{display:flex;align-items:center;gap:6px;font-size:16px;padding:3px 8px;border-radius:8px;background:#eef3f6;color:var(--ink)}
+.ao-dot{flex:0 0 9px;width:9px;height:9px;border-radius:50%;background:#62c94a;border:2px solid var(--ink)}
+.ao-name{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ao-val{font-size:13px;color:#555;white-space:nowrap}
+.ao-empty{font-size:14px;color:#777;padding:2px 6px}
