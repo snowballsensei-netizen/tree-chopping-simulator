@@ -10,7 +10,7 @@
    Stakes: win = 45 min of production (TCS.daily.minutesOfLogs, with its new-player floor) + duelWins++ + 'duelResult' {won:true};
            lose = 15 min of production, capped at 50% of the logs held. Save: data.mm = {wins, losses, streak, best, live}; live is the
            in-progress marker (closing the tab mid-match = a loss on the next load). Esc / × cancels a search for free.
-   Bot names: their own 800 (first 300 unchanged; the next 500 continue the same seeded stream; distinct from the leaderboard bots, js/leaderboard.js isBot names are skipped); TCS.mmBots.isBot(name) makes them
+   Bot names: their own 800 humanized handles (TCS.leaderboard.makeHandles, own seed, never a leaderboard name; kinds in TCS.mmBots.kinds); TCS.mmBots.isBot(name) makes them
    "taken" for sign-up (accounts.js) and friend requests to them look sent (friends.js).
    API (TCS.mm): bots, cpsFor(streak), plan(bot, streak, seed) -> {cps, max, want(t)}, stakes(), available(), find(opts), cancel(), toggle(), chop(), state, live, _test {searchMs, cps} */
 (function(){
@@ -33,6 +33,7 @@
     'Bison','Elk','Walrus','Turtle','Pancake','Pretzel','Lumber','Splinter','Hatchet','Woody','Bark','Twig','Sprout','Mossy','Cobra','Raptor','Golem'];
   const SLOTS = ['hat', 'face', 'boots'];
   const BOTS = [], BYLOW = {};
+  let KINDS = [];
   (function build(){
     const r = rng(0x7c5e11), pick = a => a[Math.floor(r() * a.length)], num = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
     const LB = TCS.leaderboard, cos = SLOTS.map(s => ((D.COSMETICS && D.COSMETICS[s]) || []).filter(c => !c.special).map(c => c.id));
@@ -52,14 +53,17 @@
       () => pick(ADJ) + pick(NOUN) + '_',
       () => pick(NOUN) + 'Gamer' + num(1, 99)
     ];
+    // looks / stage / skill / style come from the original seeded stream (the old generated names are only consumed, never shown,
+    // so every index keeps its looks); the shown names come from the shared humanized generator (leaderboard.js makeHandles)
+    const OLD = {};
     let guard = 0;
     while (BOTS.length < 300 && guard++ < 20000){
       const name = forms[Math.floor(r() * forms.length)]();
       const low = name.toLowerCase();
-      if (!/^[A-Za-z0-9_]{4,16}$/.test(name) || BYLOW[low] || (LB && LB.isBot && LB.isBot(low))) continue;
+      if (!/^[A-Za-z0-9_]{4,16}$/.test(name) || OLD[low]) continue;
       const look = SLOTS.map((s, k) => cos[k].length && r() < 0.6 ? pick(cos[k]) : '').join('|');
       const bot = { name, stage: Math.min(7, Math.floor(Math.pow(r(), 0.8) * 8)), cos: look, skill: r() * 2 - 1, style: 'streak' };   // skill -> ±1.5 CPS jitter
-      BOTS.push(bot); BYLOW[low] = bot;
+      BOTS.push(bot); OLD[low] = 1;
       if (BOTS.length === 300) break;
     }
     // 500 more from the same name stream (so the first 300 never change); styles/rates from their own seed
@@ -68,17 +72,20 @@
     while (BOTS.length < 800 && guard++ < 60000){
       const name = forms[Math.floor(r() * forms.length)]();
       const low = name.toLowerCase();
-      if (!/^[A-Za-z0-9_]{4,16}$/.test(name) || BYLOW[low] || (LB && LB.isBot && LB.isBot(low))) continue;
+      if (!/^[A-Za-z0-9_]{4,16}$/.test(name) || OLD[low]) continue;
       const look = SLOTS.map((s, k) => cos[k].length && r() < 0.6 ? pick(cos[k]) : '').join('|');
       const bot = { name, stage: Math.min(7, Math.floor(Math.pow(r(), 0.8) * 8)), cos: look, skill: r() * 2 - 1 };
       const k = rs();
       bot.style = k < 0.1 ? 'fast' : k < 0.6 ? 'slow' : 'afk';
       bot.rate = bot.style === 'fast' ? 30 + rs() * 15 : bot.style === 'slow' ? 4 + rs() * 5 : 4 + rs() * 4;   // taps/s before EASE
-      BOTS.push(bot); BYLOW[low] = bot;
+      BOTS.push(bot); OLD[low] = 1;
     }
+    const H = LB.makeHandles(0x7c5e12, BOTS.length, LB.bots.map(b => b.name));
+    BOTS.forEach((b, i) => { b.name = H.names[i]; BYLOW[b.name.toLowerCase()] = b; });
+    KINDS = H.kinds;
   })();
   TCS.mmBots = {
-    list: BOTS,
+    list: BOTS, kinds: KINDS,
     isBot: name => Object.prototype.hasOwnProperty.call(BYLOW, String(name || '').trim().toLowerCase()),
     byName: name => BYLOW[String(name || '').trim().toLowerCase()] || null
   };

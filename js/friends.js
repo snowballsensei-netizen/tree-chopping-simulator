@@ -319,6 +319,9 @@
     bots = {};
     mergeInto(bots, TCS.store.getJSON(botKey(), {}));
     if (S().loaded) mergeInto(bots, S().data.botFriends);
+    // players renamed or removed from the leaderboard pool (e.g. the Nov 30 rename): drop quietly
+    const LB = TCS.leaderboard;
+    if (LB && LB.isBot) Object.keys(bots).forEach(k => { if (!LB.isBot(k)) delete bots[k]; else bots[k].n = LB.botName(k); });
     saveBots(true); botTick();
   }
   function saveBots(quiet){

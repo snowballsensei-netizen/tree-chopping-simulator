@@ -298,24 +298,30 @@ async function snapshot(page) {
     const eg = await page.evaluate(() => {
       const S = TCS.state, E = TCS.eggs, r = {};
       r.btn = !!document.querySelector('#outfit-btns .eggs-btn');
-      r.rolls = [E.roll(0), E.roll(0.69), E.roll(0.7), E.roll(0.94), E.roll(0.95), E.roll(0.99), E.roll(0.996)].join(',');
+      r.rolls = [E.roll(0), E.roll(0.69), E.roll(0.695), E.roll(0.94), E.roll(0.95), E.roll(0.99), E.roll(0.994), E.roll(0.9985), E.roll(0.9995)].join(',');
+      r.secretHidden = TCS.data.PETS.find(p => p.id === 'griffin').secret === true && S.data.pets.griffin === 0;
       S.data.acorns = 5; r.poor = E.hatch() === null && S.data.acorns === 5;
       const m0 = S.multiplier();
       S.data.acorns = 1000; const h = E.hatch(); r.hatch = !!h && S.data.acorns === 1000 - TCS.data.EGG_COST && S.data.pets[h.id] === 1 && h.isNew;
       r.mult = Math.abs(S.multiplier() / m0 - E.petMult(h.id)) < 1e-9;
       S.data.pets = { bunny: 5, fox: 2, dragon: 0 }; r.stack = Math.abs(S.petMult() - 1.6 * 1.75) < 1e-9;
-      r.equipLocked = E.equip('dragon') === false; r.equip = E.equip('fox') && E.shownPet() === 'fox';
+      S.data.pets = { bunny: 1, fox: 0, dragon: 0, phoenix: 0, griffin: 2 }; r.griffinMult = Math.abs(S.petMult() - 1.2 * 10) < 1e-9;
+      S.data.pets = { bunny: 5, fox: 2, dragon: 0, phoenix: 0, griffin: 0 };
+      r.equipLocked = E.equip('dragon') === false && E.equip('griffin') === false; r.equip = E.equip('fox') && E.shownPet() === 'fox';
       return r;
     });
     check('egg button in the HUD', eg.btn);
-    check('egg rolls follow 69.5/25/5/0.5 odds', eg.rolls === 'bunny,bunny,fox,fox,dragon,dragon,phoenix', eg.rolls);
+    check('egg rolls follow 69.4/25/5/0.5/0.1 odds', eg.rolls === 'bunny,bunny,fox,fox,dragon,dragon,phoenix,phoenix,griffin', eg.rolls);
     check('egg needs enough acorns', eg.poor);
     check('hatching spends acorns and gives a new pet', eg.hatch);
     check('pet multiplies production', eg.mult);
     check('pets stack, duplicates level up', eg.stack);
+    check('griffin is a secret pet with a fresh save level of 0', eg.secretHidden);
+    check('S.petMult includes the griffin', eg.griffinMult);
     check('only hatched pets can be shown', eg.equipLocked && eg.equip);
     await page.keyboard.press('KeyE'); await page.waitForTimeout(300);
     check('E opens the egg panel with 4 pets', await page.evaluate(() => document.querySelectorAll('#eggs-panel .eg-pet').length === 4));
+    check('secret griffin is invisible in the panel before hatching', await page.evaluate(() => { const t = document.getElementById('eggs-panel').innerHTML; return !/griffin|secret|0\.1%/i.test(t); }));
     await page.click('#eggs-panel .eg-hatch'); await page.waitForTimeout(2200);
     if (process.env.TCS_SHOTS) await page.screenshot({ path: path.join(process.env.TCS_SHOTS, 'eggs-reveal.png') });
     check('hatch plays the reveal', await page.evaluate(() => !!document.querySelector('#egg-reveal.done')));
@@ -323,6 +329,9 @@ async function snapshot(page) {
     check('pet appears next to the lumberjack', await page.evaluate(() => !!TCS.eggs.pet3d && TCS.eggs.pet3d.root.parent === TCS.scene.lumberjack.root && !document.getElementById('egg-reveal')));
     if (process.env.TCS_SHOTS) await page.screenshot({ path: path.join(process.env.TCS_SHOTS, 'eggs-panel.png') });
     await page.evaluate(() => { TCS.state.save(); }); await page.reload(); await page.waitForFunction(() => window.TCS && TCS.ready, null, { timeout: 30000 }); await page.waitForTimeout(800);
+    check('hatched griffin shows as a 5th owned row', await page.evaluate(() => { TCS.state.data.pets.griffin = 1; TCS.eggs.close(); TCS.eggs.open();
+      const r = document.querySelector('#eggs-panel .eg-pet.has[data-id="griffin"]'), n = document.querySelectorAll('#eggs-panel .eg-pet').length;
+      const ok = !!r && n === 5 && TCS.eggs.equip('griffin') && TCS.eggs.pet3d.id === 'griffin' && !!TCS.eggs.pet3d.wings; TCS.state.data.pets.griffin = 0; TCS.state.data.pet = null; TCS.eggs.close(); return ok; }));
     check('pets survive a reload', await page.evaluate(() => TCS.state.data.pets.bunny >= 5 && TCS.state.data.pets.fox >= 2 && !!TCS.eggs.pet3d));
     // ---- chat curse filter
     const cf = await page.evaluate(() => { const c = TCS.chat.clean; return [c('what the fuck'), c('F U C K'), c('sh1t'), c('go to hell!'), c('hello class'), c('Scunthorpe cocktail'), c('assassin glass')]; });
@@ -530,12 +539,29 @@ async function snapshot(page) {
     {
       const headSrc = require('child_process').execSync('git show HEAD:js/matchmaking.js', { cwd: path.join(__dirname, '..'), encoding: 'utf8' });
       const same = await mp.evaluate(src => {
-        const fw = { addEventListener(){}, TCS: { bus: { on(){}, emit(){} }, data: TCS.data, util: TCS.util, leaderboard: TCS.leaderboard } };
+        const fw = { addEventListener(){}, TCS: { bus: { on(){}, emit(){} }, data: TCS.data, util: TCS.util, leaderboard: { isBot: () => false } } };   // HEAD never hit a leaderboard name
         new Function('window', src)(fw);
-        const old = fw.TCS.mm.bots, cur = TCS.mm.bots;
-        return { n: old.length, same: old.every((b, i) => b.name === cur[i].name && b.cos === cur[i].cos && b.stage === cur[i].stage && b.skill === cur[i].skill && cur[i].style === 'streak') };
+        const old = fw.TCS.mm.bots, cur = TCS.mm.bots, strip = b => JSON.stringify(Object.assign({}, b, { name: 0 }));
+        return { n: old.length, same: old.length === cur.length && old.every((b, i) => strip(b) === strip(cur[i])) };
       }, headSrc);
-      check('first 300 matchmaking bots identical to the committed version (names, looks, streak style)', same.n === 300 && same.same, same);
+      check('800 matchmaking bots: looks / stage / skill / style / rate per index unchanged vs HEAD (only names changed)', same.n === 800 && same.same, same);
+      const names1 = await mp.evaluate(() => TCS.mm.bots.map(b => b.name).join(',') + '|' + TCS.leaderboard.bots.map(b => b.name).join(','));
+      await mp.reload(); await mp.waitForFunction(() => window.TCS && TCS.ready && TCS.mm, null, { timeout: 30000 });
+      const names2 = await mp.evaluate(() => TCS.mm.bots.map(b => b.name).join(',') + '|' + TCS.leaderboard.bots.map(b => b.name).join(','));
+      check('bot names (matchmaking + leaderboard) deterministic across page loads', names1 === names2 && names1.length > 5000);
+      const nm = await mp.evaluate(() => {
+        const L = TCS.leaderboard, M = TCS.mmBots, all = L.bots.map(b => b.name).concat(M.list.map(b => b.name));
+        const kinds = L.kinds.concat(M.kinds), cnt = k => kinds.filter(x => x === k).length;
+        const low = all.map(n => n.toLowerCase());
+        return { n: all.length, uniq: new Set(low).size, re: all.every(n => /^[A-Za-z0-9_]{4,16}$/.test(n)),
+          dirty: all.filter(n => TCS.chat.clean(n) !== n), toxic: cnt('toxic'), kj: cnt('kj'),
+          real: low.filter(n => L.REAL_TAKEN.includes(n)).length, eliteToxic: L.kinds.slice(-L.ELITE_N).filter(k => k === 'toxic').length };
+      });
+      check('all bot names (both pools) valid, unique, pass the chat filter unchanged, avoid real players', nm.n === 1270 && nm.uniq === 1270 && nm.re && !nm.dirty.length && nm.real === 0, nm);
+      check('~2-3% trash-talk names, some Korean/Japanese names, exactly one trash-talker among the elite', nm.toxic >= 0.015 * nm.n && nm.toxic <= 0.04 * nm.n && nm.kj >= 0.025 * nm.n && nm.eliteToxic === 1, nm);
+      const el = await mp.evaluate(() => { const L = TCS.leaderboard, B = L.at(L.tick(), 1), names = L.bots.slice(-L.ELITE_N).map(b => b.name), out = {};
+        L.STATS.forEach(s => { out[s] = names.map(n => B[s].findIndex(r => r.name === n) + 1); }); return out; });
+      check('elite players in the Dimension 1 top 25 of every board now', Object.values(el).every(a => a.every(r => r >= 1 && r <= 25)), el);
       const sty = await mp.evaluate(() => {
         const nb = TCS.mm.bots.slice(300), cnt = { fast: 0, slow: 0, afk: 0 };
         nb.forEach(b => cnt[b.style]++);

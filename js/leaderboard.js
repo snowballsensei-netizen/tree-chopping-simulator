@@ -11,7 +11,7 @@
 (function(){
   const TCS = window.TCS = window.TCS || {};
   const bus = TCS.bus;
-  const TICK_MS = 10000, TOP = 50, BOT_N = 450, OLD_N = 190;   // bots 190+ (added Nov 30) are heavy grinders
+  const TICK_MS = 10000, TOP = 50, BOT_N = 470, OLD_N = 190;   // bots 190-449 (added Nov 30) are heavy grinders, 450-469 elite (see ELITE_N)
   const STATS = ['wins', 'logs', 'rebirths', 'acorns'];
   const TITLES = { wins: 'Duel Wins', logs: 'Logs', rebirths: 'Rebirths', acorns: 'Acorns' };
   const EPOCH = Date.UTC(2026, 9, 1);   // day 0 of the bot timeline (2026-10-01)
@@ -19,6 +19,8 @@
   // x2.5 from 8 AM Eastern Nov 30, x5 from 11:30 AM Eastern Nov 30
   const SPEED_STEPS = [[(Date.UTC(2026, 10, 30, 13, 0, 0) - EPOCH) / 3600000, 2.5], [(Date.UTC(2026, 10, 30, 16, 30, 0) - EPOCH) / 3600000, 5]];
   const SPEED_FROM_H = SPEED_STEPS[0][0];
+  // elite players (last ELITE_N bots) enter the Dimension 1 boards at 12:30 PM Eastern Nov 30
+  const ELITE_H = (Date.UTC(2026, 10, 30, 17, 30, 0) - EPOCH) / 3600000;
   // Season 1 (data.js SEASON_AT): Dimension 1 boards freeze at that moment; the Shadow Realm boards (leaderboard2) start from 0
   const SEASON_AT = (TCS.data && TCS.data.SEASON_AT) || Date.UTC(2026, 11, 2, 2, 0, 0);
   const seasonOpen = () => Date.now() >= SEASON_AT;
@@ -34,46 +36,90 @@
   const h01 = (a, b) => hash(a, b) / 4294967296;
   function mulberry(seed){ return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
-  /* ---------- names: hand-written parts, fixed by seed ---------- */
-  const FIRST = ['Jake','Noah','Liam','Mason','Ethan','Owen','Lucas','Leo','Max','Sam','Ben','Eli','Finn','Kai','Ryan','Tyler','Logan','Caleb','Dylan','Jack',
-    'Emma','Mia','Ava','Lily','Zoe','Ella','Maddie','Chloe','Ruby','Nora','Grace','Ivy','Hailey','Sophie','Abby','Luna','Jess','Kayla','Mila','Rosie',
-    'Marco','Diego','Mateo','Luca','Jonas','Felix','Arjun','Ravi','Kenji','Hugo','Theo','Oscar','Milo','Nico','Omar','Yusuf','Ana','Sofia','Elena','Freya'];
-  const WORD = ['Timber','Lumber','Oak','Pine','Maple','Birch','Cedar','Spruce','Willow','Acorn','Sawdust','Splinter','Stump','Bark','Log','Axe','Chop','Forest','Woody','Twig',
-    'Shadow','Pixel','Frost','Storm','Blaze','Turbo','Ninja','Ghost','Rocket','Thunder','Cosmic','Lucky','Sneaky','Mega','Ultra','Hyper','Lazy','Crazy','Happy','Silent',
-    'Wolf','Bear','Fox','Hawk','Tiger','Panda','Otter','Beaver','Moose','Raven','Falcon','Badger','Dragon','Shark','Goose','Llama','Squirrel','Owl','Lynx','Bison'];
-  const SUFFIX = ['Lord','King','Queen','Master','Pro','God','Boss','Hunter','Slayer','Jack','Chopper','Smith','Man','Girl','Boy','Beast','Legend','Main','Gamer','Plays',
-    'TTV','YT','HD','XD','Fan','Pro','Guy','Kid','Dude','Wizard'];
-  const SOLO = ['kaii','zyro','vexx','nyx','jinx','ozzy','echo','bloop','miko','tofu','yuki','pip','juno','koda','remy','sage','zeke','nova','rio','fizz',
-    'mochi','pogo','jojo','loki','taco','bean','waffle','pickle','noodle','biscuit','sprocket','gizmo','bonk','zap','ziggy','dino','nugget','cosmo','benny','peaches'];
+  /* ---------- names: hand-written word lists, fixed by seed ----------
+     makeHandles(seed, n, taken, plan) -> {names, kinds}: Roblox-style handles (lily2011, maple_drift, NotMarcus, benjii_ ...),
+     ~2.5% trash-talk style (kind 'toxic', all pass the chat filter), ~4% romanized Korean/Japanese (kind 'kj'), the rest 'normal'.
+     plan(i) can force a kind for index i. taken = lower-case names to skip (other pool, real players). Shared with matchmaking.js. */
+  const GIVEN = ['jake','noah','liam','mason','ethan','owen','lucas','leo','max','sam','ben','eli','finn','kai','ryan','tyler','logan','caleb','dylan','jack',
+    'jaxon','marcus','carl','dan','aiden','brody','carter','colton','easton','gavin','hudson','hunter','isaac','jayden','jonah','kaden','landon','levi','miles','nate',
+    'parker','reid','ryder','silas','tanner','tristan','wyatt','zane','cody','derek','devin','evan','grant','jesse','kyle','luke','malik','nolan','oliver','riley',
+    'emma','mia','ava','lily','zoey','ella','maddie','chloe','ruby','nora','grace','gracie','ivy','hailey','sophie','abby','luna','jess','kayla','mila','rosie',
+    'addison','aubrey','bella','brooke','callie','claire','daisy','eden','elise','emily','harper','hazel','jade','josie','katie','kenzie','layla','lexi','lucy','macy',
+    'maya','molly','nina','paige','piper','quinn','reese','sadie','sienna','skye','stella','tessa','violet','willow','ava','amara','aria','cami','dani','evie',
+    'marco','diego','mateo','luca','jonas','felix','arjun','ravi','hugo','theo','oscar','milo','nico','omar','yusuf','ana','sofia','elena','freya','santi',
+    'benji','tommy','danny','bobby','charlie','georgie','teddy','frankie','alex','jordan','casey','jamie','robin','sky','rowan','sage','emery','blake','drew'];
+  const ADJ = ['maple','frosty','peachy','sleepy','sneaky','lazy','salty','spicy','chill','cozy','fuzzy','lucky','turbo','hyper','mega','tiny','silly','sunny','misty','dusty',
+    'crispy','toasty','rusty','swift','quiet','wild','mossy','foggy','snowy','stormy','golden','silver','minty','cloudy','happy','grumpy','bouncy','soggy','crunchy','mellow',
+    'red','blue','green','purple','pink','neon','pixel','cosmic','lunar','solar','shadow','ghost','echo','frozen','faded','lost','super','ultra','retro','baby'];
+  const NOUN = ['drift','pine','elm','oak','axe','twig','stump','acorn','bark','log','cedar','birch','spruce','willow','sap','sprout','moss','leaf','fern','branch',
+    'fox','bear','wolf','otter','owl','hawk','moose','raccoon','panda','frog','duck','goose','bunny','kitty','pup','tiger','shark','dragon','dino','gecko',
+    'toast','waffle','pickle','noodle','taco','muffin','nugget','potato','cookie','donut','mango','kiwi','peach','berry','boba','ramen','sushi','pretzel','churro','bean',
+    'storm','comet','rocket','blaze','spark','ember','cloud','rain','wave','star','moon','sky','ninja','pirate','knight','wizard','gamer','queen','king','legend'];
+  const TREEY = ['Redwood','Timber','Lumber','Chop','Oak','Pine','Maple','Birch','Cedar','Acorn','Sawdust','Splinter','Stump','Bark','Twig','Axe','Logjam','Woody','Sappy','Hatchet'];
+  const ALLIT = ['Turbo','Rocket','Mighty','Sneaky','Lucky','Crazy','Captain','Silly','Big','Lil','Dino','Ninja','Pixel','Funky','Jolly','Mega','Happy','Grumpy','Baby','Wacky',
+    'Frosty','Kooky','Noodle','Pickle','Disco','Soggy','Chunky','Zippy','Chop','Bouncy','Goofy','Hyper','Toasty','Rusty','Dizzy','Peppy','Bubbly','Sleepy','Speedy','Tiny'];
+  const TOXIC = ['HAHAEZNOOB','EZclap','urSoSlow','getRektLOL','uMadBro','tooEZ4me','cryMoreLOL','ImBetterThanU','uR_trash','ezpz_noob','LOLurBad','sitDownKid',
+    'noobDestroyer','2EZ4U','GGnoRe','cantTouchMe','crybaby_lol','uCantChop','stayMad','ratioLOL','skillIssue','getGoodKid','ur_so_bad','EZWIN_LOL','noob_slayer',
+    'LMAOurSlow','imTooGood','byeNoob','trashTier','YouLostLOL','bozo_lol','keepCrying','ggEZ','ClapOnSight','eZgame','noobsOnly','sweatLord','uLostAgain','tryHarderLOL','RIPnoobs'];
+  const KJ = ['minjun','jiwoo','hyunwoo','seojun','jihoon','doyun','haeun','seoyeon','jiho','yejin','sumin','minji','taeyang','eunbi','jisoo','junho','sungmin','yuna',
+    'haruto','sakura','kenta','sora','aoi','daiki','ren','yuto','hina','riku','mei','kaito','sota','yui','takumi','hiro','akira','yuki','rin','koharu','ichika','nanami',
+    'kenji','shun','emi','haru','ryota','misaki','tsubasa','kazu'];
+  const KR = new Set(KJ.slice(0, 18));
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
-  function makeNames(){
-    const r = mulberry(20261120), pick = a => a[Math.floor(r() * a.length)], num = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
-    const styles = [
-      () => pick(FIRST) + '_' + String.fromCharCode(65 + num(0, 25)),                 // Jake_M
-      () => 'xX' + pick(WORD) + pick(SUFFIX) + 'Xx',                                   // xXShadowSlayerXx
-      () => pick(WORD).toLowerCase() + pick(['wolf','bear','fox','hawk','jack','guy','kid','man']) + num(1, 99),  // timberwolf22
-      () => pick(FIRST).toLowerCase() + '_plays',                                      // maddie_plays
-      () => pick(WORD) + pick(SUFFIX),                                                 // LumberLord
-      () => pick(SOLO),                                                                // kaii
-      () => pick(FIRST) + 'The' + pick(['Great','Brave','Chopper','Mighty','Bold','Quick','Strong','Wise']),  // NoahTheGreat
-      () => pick(WORD) + pick(['Suey','Chop','Stack','Pile','Swing','Snap']) + num(10, 99),               // ChopSuey88
-      () => pick(FIRST).toLowerCase() + num(1990, 2014),                               // ella2009
-      () => pick(SOLO) + '_' + pick(WORD).toLowerCase(),                               // tofu_pine
-      () => pick(FIRST) + pick(WORD),                                                  // MiaFrost
-      () => pick(WORD).toUpperCase().slice(0, 5) + num(1, 999),                        // TIMBE77 style shout names
-      () => 'its' + pick(FIRST) + pick(['', '', 'x', 'yy', '_']),                      // itsLeo
-      () => 'Not' + pick(FIRST),                                                       // NotJess
-      () => pick(SOLO) + num(1, 999),                                                  // pickle42
-      () => cap(pick(SOLO)) + pick(SUFFIX)                                             // WaffleKing
+  // REAL_TAKEN: usernames real players already use on the live leaderboard (fetched 2026-11-30); bots never take them
+  const REAL_TAKEN = ['crochet','luke','masteroftiki','theyluv_luciaaa','lilsquirt','limmm','ehhhhhhhh123','bananas','juno','aayu','dewalikestraykid','st0atlov3r',
+    'azsilly3','cube1234','something_','charlieboiboi','shiv','justawasd','yatzy7521','kaboom_67','tree'];
+  function makeHandles(seed, n, taken, plan){
+    const r = mulberry(seed), pick = a => a[Math.floor(r() * a.length)], num = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
+    const two = () => String(num(0, 99)).padStart(2, '0'), yr = () => r() < 0.6 ? String(num(2008, 2016)) : String(num(8, 16)).padStart(2, '0');
+    const dbl = s => s + s.slice(-1);                                   // lily -> lilyy
+    const g = () => { const x = pick(GIVEN); return r() < 0.15 ? dbl(x) : x; };
+    const normal = [
+      [6, () => g() + yr()],                                            // lilyy2011
+      [5, () => pick(GIVEN) + '_' + String.fromCharCode(97 + num(0, 25))],   // gracie_g
+      [5, () => { const x = pick(GIVEN); return pick([cap(x) + 'Plays', x + '_plays', x + 'yt', x + '_ttv', 'ttv_' + x, cap(x) + 'YT', x + 'plays' + two()]); }],
+      [7, () => pick(ADJ) + '_' + pick(NOUN)],                          // maple_drift
+      [5, () => cap(pick(ADJ)) + cap(pick(NOUN))],                      // FrostyFox
+      [4, () => 'its' + cap(g()) + pick(['', '', 'x', '_', 'a'])],     // itsKaylaa
+      [3, () => 'Not' + cap(pick(GIVEN))],                              // NotMarcus
+      [6, () => pick(ADJ) + pick(NOUN) + pick(['', two(), String(num(1, 9)), '_'])],   // frostyaxe, logjam99
+      [5, () => { const a = pick(NOUN), b = pick(GIVEN); return r() < 0.5 ? a + '_' + b : b + '_' + a; }],   // kiwi_kai
+      [4, () => dbl(pick(GIVEN)) + '_'],                                // benjii_
+      [4, () => { const f = pick(GIVEN), w = ALLIT.concat(TREEY).filter(x => x[0].toLowerCase() === f[0]); return (w.length ? pick(w) : pick(ALLIT)) + cap(f); }],   // RedwoodRex
+      [4, () => { const f = pick(GIVEN); return pick(NOUN.filter(x => x[0] === f[0]).concat([pick(NOUN)])) + '_' + f + '_' + two(); }],   // dino_dan_08
+      [3, () => pick(TREEY) + cap(pick(NOUN)) + pick(['', '', two()])], // TimberWolf, LogjamToast12
+      [3, () => pick(TREEY).toLowerCase() + pick(['', '_', '']) + pick(GIVEN)],   // oakmila
+      [3, () => g() + pick(['lol', 'xd', 'irl', '_official', 'gaming', 'z', '_x', 'boo', 'bear'])],
+      [3, () => cap(pick(GIVEN)) + pick(['', '', '_']) + cap(pick(NOUN))],   // JaxonBlaze
+      [2, () => pick(GIVEN) + pick(GIVEN)],                              // lilyjack (twins / BFF)
+      [2, () => pick(['real', 'the', 'just', 'lil', 'big', 'im', 'only']) + pick([cap(g()), '_' + g(), cap(pick(NOUN))])],
+      [3, () => pick(ADJ) + pick(GIVEN) + pick(['', two()])]            // sleepyzoey
     ];
-    const out = [], seen = {};
-    while (out.length < BOT_N){
-      const n = pick(styles)();
-      if (!/^[A-Za-z0-9_]{4,16}$/.test(n) || seen[n.toLowerCase()]) continue;
-      seen[n.toLowerCase()] = 1; out.push(n);
+    const total = normal.reduce((a, x) => a + x[0], 0);
+    const normalName = () => { let k = r() * total; for (const [w, f] of normal){ if ((k -= w) < 0) return f(); } return normal[0][1](); };
+    const kjName = () => { const x = pick(KJ), jp = !KR.has(x);
+      return pick([x + '_' + x[0], cap(x) + two(), x + yr(), x + '_x', x + two(), cap(x) + '_' + (jp ? 'JP' : 'KR'), x + (jp ? pick(['_chan', '_desu', '_kun']) : pick(['_k', 'ie', '_ssi'])), x + '_' + pick(NOUN)]); };
+    const toxicName = () => { const t = pick(TOXIC); return r() < 0.45 ? t : t + pick([two(), String(num(1, 9)), '_', 'x', 'XD']); };
+    const xx = () => 'xX' + cap(pick(ADJ)) + cap(pick(NOUN)) + 'Xx';
+    const names = [], kinds = [], seen = {};
+    REAL_TAKEN.forEach(x => { seen[x] = 1; });
+    (taken || []).forEach(x => { seen[String(x).toLowerCase()] = 1; });
+    for (let i = 0; i < n; i++){
+      const forced = plan ? plan(i) : null;
+      for (;;){
+        const k = r(), kind = forced || (k < 0.022 ? 'toxic' : k < 0.062 ? 'kj' : 'normal');
+        const nm = kind === 'toxic' ? toxicName() : kind === 'kj' ? kjName() : (r() < 0.006 ? xx() : normalName());
+        const low = nm.toLowerCase();
+        if (!/^[A-Za-z0-9_]{4,16}$/.test(nm) || seen[low]) continue;
+        seen[low] = 1; names.push(nm); kinds.push(kind); break;
+      }
     }
-    return out;
+    return { names, kinds };
   }
+  // 450 players (0-189 original, 190-449 grinders) + ELITE_N elite players at the end: normal names, exactly one trash-talker
+  const ELITE_N = 20, ELITE_TOXIC = 13;
+  const NAMES = makeHandles(20261130, BOT_N, null, i => i < BOT_N - ELITE_N ? null : i === BOT_N - ELITE_N + ELITE_TOXIC ? 'toxic' : 'normal');
+  function makeNames(){ return NAMES.names; }
 
   /* ---------- bot model ----------
      Calibrated on tests/sim.js (greedy player, 4 clicks/s, current economy incl. the late-game production boost),
@@ -125,9 +171,35 @@
       };
     });
   }
-  const BOTS = makeBots();
+  const BOTS = makeBots(), BASE_PARAMS = BOTS.map(b => Object.assign({}, b));   // BASE_PARAMS: before the elite calibration (Shadow Realm uses these)
+  /* elite players (the last ELITE_N): appear at ELITE_H already inside the Dimension 1 top 25 of every board (just below the top 4-5,
+     calibrated against everyone else at that moment) and then gain effective hours ~10x faster than the top normal players.
+     In the Shadow Realm they are ordinary grinders (their regular params above). */
+  (function elites(){
+    const base = BOTS.slice(0, BOT_N - ELITE_N), at = s => base.map(b => botStats(b, ELITE_H, 1)).filter(Boolean).map(x => x[s]).sort((a, b) => b - a);
+    const V = {}; STATS.forEach(s => { V[s] = at(s); });
+    const top = base.map(b => ({ b, R: (botStats(b, ELITE_H, 1) || { rebirths: 0 }).rebirths })).sort((a, b) => b.R - a.R).slice(0, 25);
+    const pace = top.reduce((a, x) => a + (effHours(x.b, ELITE_H + 24, 1) - effHours(x.b, ELITE_H, 1)) / 24, 0) / top.length;
+    // slot k (0..19) -> value between the non-elite players ranked p and p+1 (p = 4 or 5): elite ranks ~5-25 on each board
+    const target = (s, k) => { const p = k < 10 ? 4 : 5, j = k < 10 ? k : k - 10, hi = V[s][p - 1], lo = V[s][p];
+      return lo + (hi - lo) * (1 - (j + 0.5) / 10); };
+    const order = s => { const r = mulberry(hash(ELITE_N, STATS.indexOf(s) + 99)), a = [...Array(ELITE_N).keys()];
+      for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const O = {}; STATS.forEach(s => { O[s] = order(s); });
+    BOTS.slice(BOT_N - ELITE_N).forEach((b, k) => {
+      const skill = 0.9, R = Math.max(1, Math.round(target('rebirths', O.rebirths[k])));
+      const T = SIM_H[R] + 0.5 * (SIM_H[R + 1] - SIM_H[R]), H0 = T / skill;
+      const Rf = rebirthsOf(T), Rs = R - 1 >= 0 ? R : 1, slope = SIM_LG[R + 1] - SIM_LG[R];
+      const earned = Math.pow(10, log10LogsAt(Rf)) * (1 - Math.pow(10, -slope * (Rf - R)));
+      Object.assign(b, { skill, join: Math.floor(ELITE_H / DAY_H),
+        duel: (target('wins', O.wins[k]) + 0.5) / H0,
+        acK: (target('acorns', O.acorns[k]) + 0.5) / acornsAt(Rs),
+        logK: target('logs', O.logs[k]) / (earned * 0.3),
+        elite: { H0, G: pace * 10 * (0.85 + 0.3 * h01(b.i, 5151)) } });
+    });
+  })();
   // the same players in the Shadow Realm: everyone starts at 0 when it opens and joins over the first week
-  const SBOTS = BOTS.map(b => Object.assign({}, b, { id: 's' + b.i, join: Math.floor(Math.pow(h01(b.i, 4242), 2) * 8), life: b.life * 0.8,
+  const SBOTS = BASE_PARAMS.map(b => Object.assign({}, b, { id: 's' + b.i, join: Math.floor(Math.pow(h01(b.i, 4242), 2) * 8), life: b.life * 0.8,
     hpd: b.hpd * (0.7 + 0.8 * h01(b.i, 4343)), skill: Math.min(0.95, b.skill * (0.9 + 0.2 * h01(b.i, 4444))) }));
   // cumulative played hours at the start of day d (d days since join): integral of hpd*(floor + (1-floor) e^{-x/life})
   function cumDays(b, d){ return d <= 0 ? 0 : b.hpd * (b.floor * d + (1 - b.floor) * b.life * (1 - Math.exp(-d / b.life))); }
@@ -151,10 +223,13 @@
     const R = Math.min(Math.floor(Rf), SIM_LG.length - 2), k = Rf - R;
     const slope = SIM_LG[R + 1] - SIM_LG[R];
     const earnedThisStage = Math.pow(10, log10LogsAt(Rf)) * (1 - Math.pow(10, -slope * k));
+    if (b.elite) return b.logK * earnedThisStage * (0.26 + 0.08 * drift(b.i * 31 + 11, tHours));   // elite: steadier hoard
     const share = 0.04 + 0.56 * drift(b.i * 31 + 11, tHours) * (0.97 + 0.06 * h01(b.i * 977 + 5, Math.floor(tHours * 360)));
     return b.logK * earnedThisStage * share;
   }
-  function botStats(b, tHours, dim){
+  // effective played hours (Dimension 1 includes the speed steps; elite players: their own steady pace from ELITE_H)
+  function effHours(b, tHours, dim){
+    if (b.elite && dim !== 2) return tHours < ELITE_H ? 0 : b.elite.H0 + b.elite.G * (tHours - ELITE_H);
     let H = hoursAt(b, tHours);
     // Shadow Realm bot days start 13 h before the opening (8 AM ET), so evening players start right away; only hours after it count
     if (dim === 2) H = tHours <= SHADOW_SHIFT_H ? 0 : H - hoursAt(b, SHADOW_SHIFT_H);
@@ -167,6 +242,10 @@
       });
       H = out;
     }
+    return H;
+  }
+  function botStats(b, tHours, dim){
+    const H = effHours(b, tHours, dim);
     if (H <= 0) return null;
     const Rf = rebirthsOf(H * b.skill), R = Math.floor(Rf);
     return {
@@ -190,7 +269,7 @@
   }
   const nowTick = () => Math.floor(Date.now() / TICK_MS);
 
-  const LB = TCS.leaderboard = { STATS, TICK_MS, TOP, bots: BOTS, shadowBots: SBOTS, at, tick: nowTick, SEASON_AT, seasonOpen, seasonTick, _botStats: botStats, _hoursAt: hoursAt, _rebirthsOf: rebirthsOf, _log10LogsAt: log10LogsAt, _acornsAt: acornsAt, EPOCH };
+  const LB = TCS.leaderboard = { STATS, TICK_MS, TOP, bots: BOTS, shadowBots: SBOTS, at, tick: nowTick, SEASON_AT, seasonOpen, seasonTick, _botStats: botStats, _hoursAt: hoursAt, _rebirthsOf: rebirthsOf, _log10LogsAt: log10LogsAt, _acornsAt: acornsAt, EPOCH, ELITE_N, ELITE_H, makeHandles, kinds: NAMES.kinds, REAL_TAKEN };
   // every bot name (lower-case), so nobody can sign up as one and friend requests to them look normal
   const BOT_NAMES = {}; BOTS.forEach(b => { BOT_NAMES[b.name.toLowerCase()] = b.name; });
   LB.isBot = name => Object.prototype.hasOwnProperty.call(BOT_NAMES, String(name || '').trim().toLowerCase());
