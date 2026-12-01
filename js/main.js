@@ -39,10 +39,9 @@
     requestAnimationFrame(frame);
     let dt = (now - last) / 1000; last = now;
     if (!(dt > 0)) dt = 0;
-    if (dt > 0.25){ // tab was in background: credit income, but clamp animation step
-      if (S.loaded && !TCS.paused) S.tick(dt);
-      dt = 0.25;
-    } else if (S.loaded && !TCS.paused) S.tick(dt);
+    // a long gap = the tab was in the background: no catch-up here (that time is paid as offline earnings, see state.js startAutosave)
+    if (dt > 0.25) dt = 0.25;
+    if (S.loaded && !TCS.paused) S.tick(dt);
     try { SC.update(dt); } catch(e){ console.error(e); }
     try { TCS.upgrades3d.update(dt); } catch(e){ console.error(e); }
     try { TCS.fx.update(dt); } catch(e){ console.error(e); }

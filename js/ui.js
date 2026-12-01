@@ -209,6 +209,7 @@
     // show the welcome-back screen once the game view is up (after load / returning from the menu)
     bus.on('load', () => setTimeout(offlineCard, 400));
     bus.on('gameStart', () => setTimeout(offlineCard, 400));
+    bus.on('offlineReady', () => setTimeout(offlineCard, 200));
     bus.on('achievement', e => { toastAch(e && e.ach); dirtyAch = true; });
     bus.on('owned', () => { revealKey = ''; techKey = ''; });
     bus.on('buy', () => { techKey = ''; });

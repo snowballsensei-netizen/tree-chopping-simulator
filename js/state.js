@@ -236,7 +236,7 @@
         if (d.coffee.timeLeft <= 0){ d.coffee.timeLeft = 0; d.coffee.cooldown = D.COFFEE_COOLDOWN; bus.emit('coffeeEnd'); }
       } else if (d.coffee.cooldown > 0) d.coffee.cooldown = Math.max(0, d.coffee.cooldown - dt);
       if (d.burst.timeLeft > 0){ d.burst.timeLeft -= dt; if (d.burst.timeLeft <= 0){ d.burst.timeLeft = 0; d.burst.mult = 1; bus.emit('burstEnd'); } }
-      if (S.perk('autoSwing')){ S._auto = (S._auto || 0) + dt; if (S._auto >= 1){ S._auto -= 1; S.chop('auto'); } }
+      if (S.perk('autoSwing')){ S._auto = Math.min(1, (S._auto || 0) + dt); if (S._auto >= 1){ S._auto = 0; S.chop('auto'); } }   // never banks swings
       S._achT = (S._achT || 0) + dt; if (S._achT > 0.5){ S._achT = 0; S.checkAchievements(); }
     },
 
@@ -517,7 +517,15 @@
     startAutosave(){
       if (S._autosave) return;
       S._autosave = setInterval(S.save, 10000);
-      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') S.save(); });
+      // a hidden tab earns like a closed game: nothing live (no auto-swing, no clicks, no boosts); when it comes back after
+      // more than a minute, the workers' share is paid through the normal offline earnings (reduced rate, capped, COLLECT card)
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden'){ S._hiddenAt = Date.now(); S.save(); return; }
+        const at = S._hiddenAt; S._hiddenAt = 0;
+        if (!at || !S.loaded || !S.data || Date.now() - at < 60000) return;
+        S.data.lastSaved = at; S.applyOffline(); S.save();
+        bus.emit('offlineReady');
+      });
       window.addEventListener('beforeunload', S.save);
       window.addEventListener('pagehide', S.save);
     },
