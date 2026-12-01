@@ -553,10 +553,10 @@ async function snapshot(page) {
       const same = await mp.evaluate(src => {
         const fw = { addEventListener(){}, TCS: { bus: { on(){}, emit(){} }, data: TCS.data, util: TCS.util, leaderboard: TCS.leaderboard } };   // names are ignored below
         new Function('window', src)(fw);
-        const old = fw.TCS.mm.bots, cur = TCS.mm.bots, strip = b => JSON.stringify(Object.assign({}, b, { name: 0 }));
+        const old = fw.TCS.mm.bots, cur = TCS.mm.bots, strip = b => JSON.stringify(Object.assign({}, b, { name: 0, style: 0, rate: 0 }));
         return { n: old.length, same: old.length === cur.length && old.every((b, i) => strip(b) === strip(cur[i])) };
       }, headSrc);
-      check('800 matchmaking bots: looks / stage / skill / style / rate per index unchanged vs HEAD (only names changed)', same.n === 800 && same.same, same);
+      check('800 matchmaking bots: looks / stage / skill per index unchanged vs HEAD', same.n === 800 && same.same, same);
       const names1 = await mp.evaluate(() => TCS.mm.bots.map(b => b.name).join(',') + '|' + TCS.leaderboard.bots.map(b => b.name).join(','));
       await mp.reload(); await mp.waitForFunction(() => window.TCS && TCS.ready && TCS.mm, null, { timeout: 30000 });
       const names2 = await mp.evaluate(() => TCS.mm.bots.map(b => b.name).join(',') + '|' + TCS.leaderboard.bots.map(b => b.name).join(','));
@@ -575,7 +575,7 @@ async function snapshot(page) {
         L.STATS.forEach(s => { out[s] = names.map(n => B[s].findIndex(r => r.name === n) + 1); }); return out; });
       check('elite players in the Dimension 1 top 25 of every board now (logs swing: top 40)', Object.entries(el).every(([s, a]) => a.every(r => r >= 1 && r <= (s === 'logs' ? 40 : 25))), el);
       const sty = await mp.evaluate(() => {
-        const nb = TCS.mm.bots.slice(300), cnt = { fast: 0, slow: 0, afk: 0 };
+        const nb = TCS.mm.bots.slice(300), cnt = { fast: 0, slow: 0, afk: 0, streak: 0, insane: 0 };
         nb.forEach(b => cnt[b.style]++);
         const sim = (b, seed, T) => { const p = TCS.mm.plan(b, 0, seed); let c = 0, mx = 0; for (let t = 0; t <= T; t += 0.04){ const w = Math.min(p.want(t), 250); c = Math.max(c, w); } return { cps: p.cps, chops: c, eff: Math.min(p.want(T), 250) / T }; };
         const fast = nb.filter(b => b.style === 'fast'), slow = nb.filter(b => b.style === 'slow'), afk = nb.filter(b => b.style === 'afk');
@@ -589,7 +589,9 @@ async function snapshot(page) {
         return { cnt, fastMin: Math.min(...fe), fastMax: Math.max(...fe), slowMin: Math.min(...se), slowMax: Math.max(...se), slowMin60: slowMin, afkMax, afkAvg, modes: [...modes], varies };
       });
       const E = 1.5;
-      check('new 500 bot styles ~10/50/40 (fast/slow/afk)', sty.cnt.fast >= 30 && sty.cnt.fast <= 75 && sty.cnt.slow >= 210 && sty.cnt.slow <= 290 && sty.cnt.afk >= 160 && sty.cnt.afk <= 240, sty.cnt);
+      check('new 500 bot styles: ~50 fast, weak (slow+afk) ~10% of all 800, rest streak', sty.cnt.fast >= 30 && sty.cnt.fast <= 75 && sty.cnt.slow >= 25 && sty.cnt.afk >= 15 && sty.cnt.slow + sty.cnt.afk >= 60 && sty.cnt.slow + sty.cnt.afk <= 100 && sty.cnt.streak >= 320, sty.cnt);
+      const ins = await mp.evaluate(() => TCS.mm.bots.filter(b => b.style === 'insane').map((b, i) => TCS.mm.plan(b, 0, i + 3).want(3) / 3));
+      check('~1% insane bots (4-14 of 800) clicking ~75/s', ins.length >= 4 && ins.length <= 14 && ins.every(c => c >= 65 && c <= 82), ins);
       check('fast bots: effective CPS above the old top band minimum (27/1.5), at most 46.5/1.5', sty.fastMin > 27 / E && sty.fastMax <= 46.5 / E + 0.5, sty);
       check('slow bots: effective CPS in 4-9 taps/s eased (+-jitter)', sty.slowMin >= 3.5 / E && sty.slowMax <= 9.5 / E, sty);
       check('AFK bots: far fewer chops than the slowest slow bot over 60 s, all three behaviours, vary per match',
@@ -642,9 +644,9 @@ async function snapshot(page) {
     const c4 = await mp.evaluate(() => ({ st: TCS.mm.state, w: TCS.state.data.wood, mm: JSON.stringify(TCS.state.data.mm), dw: TCS.state.data.duelWins, ev: window.__mmEv }));
     check('cancel during search (Esc, ×, M again) costs nothing; button + M open it', c1.st === 'idle' && !c1.card && c1.panel !== 'settings' && c2 === 'searching' && c3 === 'searching' &&
       c4.st === 'idle' && c4.w >= c0.w && c4.mm === c0.mm && c4.dw === c0.dw && c4.ev === 1, { c0, c1, c2, c3, c4 });
-    // a won match (slow test bot, auto-clicking player at the DUEL_MAX_CPS cap): +45 min, duelWins+1, streak +1, exactly once
+    // a won match (slow test bot, auto-clicking player at the DUEL_MAX_CPS cap): +33.75 min, duelWins+1, streak +1, exactly once
     await mp.evaluate(() => { TCS.mm._test.cps = 1; TCS.mm._test.searchMs = 300; TCS.state.data.wood = 10; });
-    const w0 = await mp.evaluate(() => ({ w: TCS.state.data.wood, win: TCS.daily.minutesOfLogs(45), dw: TCS.state.data.duelWins }));
+    const w0 = await mp.evaluate(() => ({ w: TCS.state.data.wood, win: TCS.daily.minutesOfLogs(33.75), dw: TCS.state.data.duelWins }));
     await mp.evaluate(() => { TCS.mm.find(); window.__mmClick = setInterval(() => TCS.mm.chop(), 25); });
     await mp.waitForFunction(() => TCS.mm.live && TCS.mm.live.result, null, { timeout: 30000 }).catch(() => {});
     await mp.evaluate(() => clearInterval(window.__mmClick));
@@ -655,7 +657,7 @@ async function snapshot(page) {
     await mp.waitForFunction(() => TCS.mm.state === 'idle', null, { timeout: 6000 }).catch(() => {});
     const w2 = await mp.evaluate(() => ({ dw: TCS.state.data.duelWins, mm: TCS.state.data.mm, ev: window.__mmEv, stored: TCS.store.getJSON(TCS.state.key('guest', 0)).mm }));
     const winTxt = await mp.evaluate(n => '+' + TCS.util.fmt(n) + ' logs', w0.win);
-    check('won match: +45 min of logs (gold +X on the outro), duelWins+1, streak +1, duelResult once', !!w1.res && w1.res.won && w1.res.amount === w0.win && w1.mine === 250 && w1.el >= 12000 &&
+    check('won match: +33.75 min of logs (gold +X on the outro), duelWins+1, streak +1, duelResult once', !!w1.res && w1.res.won && w1.res.amount === w0.win && w1.mine === 250 && w1.el >= 12000 &&
       Math.abs(w1.wood - w0.w - w0.win) < 1e-6 * w0.win + 1 && w1.dw === w0.dw + 1 && w1.mm.streak === 1 && w1.mm.wins === 1 && w1.ev === 2 &&
       out.gain && out.t === winTxt && out.n === 'You' &&
       w2.dw === w0.dw + 1 && w2.ev === 2 && w2.mm.wins === 1 && w2.stored.wins === 1 && w2.stored.losses === 1 && w2.stored.streak === 1 && !w2.stored.live, { w0, w1, out, w2 });

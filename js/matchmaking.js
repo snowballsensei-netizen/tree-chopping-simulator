@@ -3,11 +3,13 @@
    -> the shared duel overlay (TCS.duelView in js/friends.js: VS intro, READY/SET/GO, both 3D vignettes, battle music, DUEL_HP race, outro).
    Nothing touches Firestore. Bots 0-299 ('streak' style): speed follows the player's matchmaking streak (cpsFor), ±1.5 CPS jitter, bursty rhythm.
    Bots 300-799 have a fixed seeded style (all rates below are before EASE = 1.5):
+     'streak' (~72%): same as bots 0-299.
+     'insane' (~1% of all 800): 72-78 taps/s (±2 per match), not eased -> the duel is over in ~3.5 s.
      'fast' (~10%): 30-45 taps/s per bot (±1.5 per match), same bursty rhythm -> 20-30 eased, above every streak band.
-     'slow' (~50%): 4-9 taps/s per bot (±0.5 per match), steady with jitter -> 2.7-6 eased.
-     'afk'  (~40%): per match one of: short bursts with long pauses / bursts then quits for good / a few taps then nothing.
+     'slow' (~9%): 4-9 taps/s per bot (±0.5 per match), steady with jitter -> 2.7-6 eased.
+     'afk'  (~7%): per match one of: short bursts with long pauses / bursts then quits for good / a few taps then nothing.
                     Its chop count is always capped at AFK_CAP*t (1.6 eased/s, below the slowest slow bot), so it never outruns one.
-   Stakes: win = 45 min of production (TCS.daily.minutesOfLogs, with its new-player floor) + duelWins++ + 'duelResult' {won:true};
+   Stakes: win = WIN_MIN = 33.75 min of production (45 min cut 25%) (TCS.daily.minutesOfLogs, with its new-player floor) + duelWins++ + 'duelResult' {won:true};
            lose = 15 min of production, capped at 50% of the logs held. Save: data.mm = {wins, losses, streak, best, live}; live is the
            in-progress marker (closing the tab mid-match = a loss on the next load). Esc / × cancels a search for free.
    Bot names: their own 800 humanized handles (TCS.leaderboard.makeHandles, own seed, never a leaderboard name; kinds in TCS.mmBots.kinds); TCS.mmBots.isBot(name) makes them
@@ -76,8 +78,8 @@
       const look = SLOTS.map((s, k) => cos[k].length && r() < 0.6 ? pick(cos[k]) : '').join('|');
       const bot = { name, stage: Math.min(7, Math.floor(Math.pow(r(), 0.8) * 8)), cos: look, skill: r() * 2 - 1 };
       const k = rs();
-      bot.style = k < 0.1 ? 'fast' : k < 0.6 ? 'slow' : 'afk';
-      bot.rate = bot.style === 'fast' ? 30 + rs() * 15 : bot.style === 'slow' ? 4 + rs() * 5 : 4 + rs() * 4;   // taps/s before EASE
+      bot.style = k < 0.1 ? 'fast' : k < 0.19 ? 'slow' : k < 0.26 ? 'afk' : k < 0.276 ? 'insane' : 'streak';   // slow+afk ~10% of all 800, insane ~1%
+      bot.rate = bot.style === 'insane' ? 72 + rs() * 6 : bot.style === 'fast' ? 30 + rs() * 15 : bot.style === 'slow' ? 4 + rs() * 5 : 4 + rs() * 4;   // taps/s before EASE
       BOTS.push(bot); OLD[low] = 1;
     }
     const H = LB.makeHandles(0x7c5e12, BOTS.length, LB.bots.map(b => b.name));
@@ -109,7 +111,8 @@
   function plan(bot, streak, seed){
     const r = rng(seed >>> 0), style = bot.style || 'streak';
     let cps;
-    if (style === 'fast') cps = (bot.rate + (r() * 2 - 1) * 1.5) / EASE;
+    if (style === 'insane') cps = bot.rate + (r() * 2 - 1) * 2;   // ~75 taps/s, no EASE
+    else if (style === 'fast') cps = (bot.rate + (r() * 2 - 1) * 1.5) / EASE;
     else if (style === 'slow') cps = clamp(bot.rate + (r() * 2 - 1) * 0.5, 4, 9) / EASE;
     else if (style === 'afk') cps = bot.rate / EASE;
     else cps = Math.min(MAX_BOT, cpsFor(streak) + 1.5 * bot.skill / EASE);
@@ -151,13 +154,14 @@
     return m;
   }
   MM.record = () => rec();
+  const WIN_MIN = 45 * 0.75;   // logs for a win: 25% less than the original 45 min
   function minutes(n){
     if (TCS.daily && TCS.daily.minutesOfLogs) return TCS.daily.minutesOfLogs(n);
     const s = S(); return Math.ceil(Math.max((s.perSecond() + 3 * s.perClick()) * 60 * n, 0));
   }
   function stakes(){
     const wood = Math.max(0, Math.floor(S().data.wood || 0));
-    return { win: minutes(45), lose: Math.max(0, Math.min(minutes(15), Math.floor(wood * 0.5))) };
+    return { win: minutes(WIN_MIN), lose: Math.max(0, Math.min(minutes(15), Math.floor(wood * 0.5))) };
   }
   MM.stakes = stakes;
   const streakTxt = s => s > 0 ? 'W' + s : s < 0 ? 'L' + (-s) : '—';
@@ -166,7 +170,7 @@
     const s = S(), d = s.data, m = rec();
     let amount;
     if (won){
-      amount = minutes(45);
+      amount = minutes(WIN_MIN);
       d.wood += amount;
       d.duelWins = (d.duelWins || 0) + 1;   // inside the once-per-match guard (leaderboard)
       m.wins++; m.streak = m.streak > 0 ? m.streak + 1 : 1; m.best = Math.max(m.best, m.streak);

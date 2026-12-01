@@ -368,13 +368,13 @@
     delete FR.friends[uid]; render();
     return Promise.resolve({ ok: true });
   }
-  // bot speed from its leaderboard skill (0.35..0.95), seeded by bot id: mostly 'slow', some streak-band, a few 'fast'
+  // bot speed, seeded by bot id: ~10% 'slow', the rest streak-band, top-skill ones sometimes 'fast'
   function botStyle(name){
     const LB = TCS.leaderboard, n = LB.botName(name), b = LB.bots.find(x => x.name === n);
     const r = k => { let a = (Math.imul(b.i + 1, 2654435761) + k) >>> 0; a ^= a >>> 15; a = Math.imul(a, 0x2c1b3c6d); a ^= a >>> 12; a = Math.imul(a, 0x297a2d39); a ^= a >>> 15; return (a >>> 0) / 4294967296; };
     const s = b.skill, u = r(1);
-    const style = s >= 0.85 && u < 0.5 ? 'fast' : s >= 0.65 ? 'streak' : 'slow';
-    const rate = style === 'fast' ? 30 + 15 * r(2) : 4 + 5 * Math.min(1, Math.max(0, (s - 0.35) / 0.3));
+    const style = r(5) < 0.01 ? 'insane' : r(4) < 0.1 ? 'slow' : s >= 0.85 && u < 0.5 ? 'fast' : 'streak';
+    const rate = style === 'insane' ? 72 + 6 * r(2) : style === 'fast' ? 30 + 15 * r(2) : 4 + 5 * Math.min(1, Math.max(0, (s - 0.35) / 0.3));
     return { name: n, style, rate, skill: Math.max(-1, Math.min(1, (s - 0.65) / 0.3 * 2 - 1)), stage: Math.floor(r(3) * 8), cos: '' };
   }
   FR._botStyle = botStyle;

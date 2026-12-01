@@ -120,7 +120,7 @@
   // 450 players (0-189 original, 190-449 grinders) + ELITE_N elite players at the end: normal names, exactly one trash-talker
   const ELITE_N = 20, ELITE_TOXIC = 13;
   // returning players: the old top 10 keep their original names (index -> name) and grow fast from BOOST_H (see boost below)
-  const RETURNING = { 76: 'Ben_N', 86: 'ziggy_bear', 96: 'caleb_plays', 85: 'LogSnap27', 30: 'GOOSE562', 87: 'juno', 106: 'milo_plays', 34: 'cosmicguy73', 113: 'Tyler_I', 13: 'freya_plays' };
+  const RETURNING = { 76: 'Ben_N', 86: 'ziggy_bear', 96: 'caleb_plays', 85: 'LogSnap27', 30: 'GOOSE562', 106: 'milo_plays', 34: 'cosmicguy73', 113: 'Tyler_I', 13: 'freya_plays' };
   const BOOST_H = (Date.UTC(2026, 10, 30, 21, 30, 0) - EPOCH) / 3600000;   // 4:30 PM Eastern Nov 30
   const NAMES = makeHandles(20261130, BOT_N, null, i => i < BOT_N - ELITE_N ? null : i === BOT_N - ELITE_N + ELITE_TOXIC ? 'toxic' : 'normal');
   // (passing them to makeHandles as taken would shift every later name, so a clash is renamed afterwards instead)
