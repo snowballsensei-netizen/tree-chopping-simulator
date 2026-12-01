@@ -14,6 +14,8 @@
 #menu-root .lb-title{font-size:22px;--stroke:3px;display:flex;align-items:center;gap:6px;padding:0 2px}
 #menu-root .lb-title i{width:22px;height:22px;flex:none;display:block}
 #menu-root .lb-title svg{width:100%;height:100%;display:block}
+#menu-root .lb-note{font-size:13px;color:#4f6b7d;padding:0 4px 2px;line-height:1.2}
+#menu-root .lb-note::before{content:'🌍 '}
 #menu-root .lb-list{list-style:none;margin:0;padding:0 2px 0 0;overflow-y:auto;overflow-x:hidden;min-height:0;flex:1;position:relative;
   scrollbar-width:thin;overscroll-behavior:contain}
 #menu-root .lb-row{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-radius:8px;font-size:19px;color:var(--ink);

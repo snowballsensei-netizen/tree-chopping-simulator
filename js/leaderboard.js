@@ -26,6 +26,7 @@
   const seasonOpen = () => Date.now() >= SEASON_AT;
   const SHADOW_SHIFT_H = 13;
   const DAY_H = 24;
+  const LOG_BOOST = 4;   // logs board: bots hold 4x more (see swing)
 
   /* ---------- seeded PRNG ---------- */
   function hash(a, b){   // two ints -> uint32
@@ -67,7 +68,7 @@
   const KR = new Set(KJ.slice(0, 18));
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
   // REAL_TAKEN: usernames real players already use on the live leaderboard (fetched 2026-11-30); bots never take them
-  const REAL_TAKEN = ['crochet','luke','masteroftiki','theyluv_luciaaa','lilsquirt','limmm','ehhhhhhhh123','bananas','juno','aayu','dewalikestraykid','st0atlov3r',
+  const REAL_TAKEN = ['crochet','luke','masteroftiki','theyluv_luciaaa','lilsquirt','limmm','ehhhhhhhh123','bananas','aayu','dewalikestraykid','st0atlov3r',
     'azsilly3','cube1234','something_','charlieboiboi','shiv','justawasd','yatzy7521','kaboom_67','tree'];
   function makeHandles(seed, n, taken, plan){
     const r = mulberry(seed), pick = a => a[Math.floor(r() * a.length)], num = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
@@ -118,7 +119,31 @@
   }
   // 450 players (0-189 original, 190-449 grinders) + ELITE_N elite players at the end: normal names, exactly one trash-talker
   const ELITE_N = 20, ELITE_TOXIC = 13;
+  // returning players: the old top 10 keep their original names (index -> name) and grow fast from BOOST_H (see boost below)
+  const RETURNING = { 76: 'Ben_N', 86: 'ziggy_bear', 96: 'caleb_plays', 85: 'LogSnap27', 30: 'GOOSE562', 87: 'juno', 106: 'milo_plays', 34: 'cosmicguy73', 113: 'Tyler_I', 13: 'freya_plays' };
+  const BOOST_H = (Date.UTC(2026, 10, 30, 21, 30, 0) - EPOCH) / 3600000;   // 4:30 PM Eastern Nov 30
   const NAMES = makeHandles(20261130, BOT_N, null, i => i < BOT_N - ELITE_N ? null : i === BOT_N - ELITE_N + ELITE_TOXIC ? 'toxic' : 'normal');
+  // (passing them to makeHandles as taken would shift every later name, so a clash is renamed afterwards instead)
+  (function(){ const back = {}; Object.values(RETURNING).forEach(n => { back[n.toLowerCase()] = 1; });
+    NAMES.names.forEach((n, i) => { if (!RETURNING[i] && back[n.toLowerCase()]) NAMES.names[i] = n.slice(0, 15) + '_'; }); })();
+  Object.keys(RETURNING).forEach(i => { NAMES.names[i] = RETURNING[i]; NAMES.kinds[i] = 'normal'; });
+  // players from other regions: ~7% of names (plus 3 elite players) in Korean / Chinese / Japanese script (kind 'native'; never the returning top 10)
+  (function natives(){
+    const KO = ['민준','서연','지훈','하은','도윤','지우','예준','수아','시우','하준','김민수','나무꾼','도끼왕','별빛','하늘','감자','토끼','곰돌이','초코','민지','태양','은비','준호','유나'];
+    const ZH = ['小龙','阿杰','小明','伐木王','大熊猫','星辰','王者归来','小雨','李伟','张浩','天天砍树','森林之王','橙子','小鱼儿','风之子','陈晨','阿宝','小飞侠','老王','月亮'];
+    const JA = ['さくら','はると','ゆいちゃん','木こり太郎','ひなた','そうた','りく','みお','たくみ','あおい','ハルト','ユウキ','斧の達人','こはる','もちもち','ねこまる','ソラ','れん'];
+    const r = mulberry(4646), pick = a => a[Math.floor(r() * a.length)], seen = {}, usedBase = {};
+    NAMES.names.forEach(n => { seen[n.toLowerCase()] = 1; });
+    NAMES.names.forEach((n, i) => {
+      const eliteNative = [2, 7, 16].indexOf(i - (BOT_N - ELITE_N)) >= 0;
+      if (RETURNING[i] || NAMES.kinds[i] === 'toxic' || (!eliteNative && h01(i, 4747) >= 0.07)) return;
+      for (;;){
+        const k = r(), base = pick(k < 0.4 ? KO : k < 0.7 ? ZH : JA), tail = r() < 0.5 ? '' : r() < 0.5 ? String(Math.floor(r() * 99) + 1) : '_' + String(Math.floor(r() * 99) + 1).padStart(2, '0');
+        const nm = base + tail; if (seen[nm.toLowerCase()] || usedBase[base]) continue;
+        seen[nm.toLowerCase()] = 1; usedBase[base] = 1; NAMES.names[i] = nm; NAMES.kinds[i] = 'native'; break;
+      }
+    });
+  })();
   function makeNames(){ return NAMES.names; }
 
   /* ---------- bot model ----------
@@ -198,6 +223,11 @@
         elite: { H0, G: pace * 10 * (0.85 + 0.3 * h01(b.i, 5151)) } });
     });
   })();
+  /* returning players: from BOOST_H they gain effective hours at about the elite pace (no jump: they continue from where they are) */
+  (function boost(){
+    const elites = BOTS.slice(BOT_N - ELITE_N), G = elites.reduce((a, b) => a + b.elite.G, 0) / elites.length;
+    Object.keys(RETURNING).forEach(i => { const b = BOTS[i]; b.boost = { H0: effHours(b, BOOST_H, 1), G: G * (0.9 + 0.25 * h01(b.i, 6161)) }; });
+  })();
   // the same players in the Shadow Realm: everyone starts at 0 when it opens and joins over the first week
   const SBOTS = BASE_PARAMS.map(b => Object.assign({}, b, { id: 's' + b.i, join: Math.floor(Math.pow(h01(b.i, 4242), 2) * 8), life: b.life * 0.8,
     hpd: b.hpd * (0.7 + 0.8 * h01(b.i, 4343)), skill: Math.min(0.95, b.skill * (0.9 + 0.2 * h01(b.i, 4444))) }));
@@ -217,19 +247,25 @@
     const x = tHours * 20, i = Math.floor(x), f = x - i, e = f * f * (3 - 2 * f);
     return h01(seed, i) * (1 - e) + h01(seed, i + 1) * e;
   }
+  // logs board swings: every 2 minutes a player may have spent a pile on upgrades (drop to lo..x0.5) or won a duel (x2..x4.5)
+  function swing(b, tHours, lo){
+    const slot = Math.floor(tHours * 30), e = h01(b.i * 53 + 7, slot), v = h01(b.i * 59 + 3, slot);
+    return e < 0.25 ? lo + (0.5 - lo) * v : e > 0.85 ? 2 + 2.5 * v : 1;
+  }
   // logs a bot HOLDS right now (the logs board shows current logs, like real players): a share of what it has
   // earned this stage. It climbs while chopping, drops when it buys upgrades, and starts near 0 after a rebirth.
   function heldLogs(b, Rf, tHours){
     const R = Math.min(Math.floor(Rf), SIM_LG.length - 2), k = Rf - R;
     const slope = SIM_LG[R + 1] - SIM_LG[R];
     const earnedThisStage = Math.pow(10, log10LogsAt(Rf)) * (1 - Math.pow(10, -slope * k));
-    if (b.elite) return b.logK * earnedThisStage * (0.26 + 0.08 * drift(b.i * 31 + 11, tHours));   // elite: steadier hoard
-    const share = 0.04 + 0.56 * drift(b.i * 31 + 11, tHours) * (0.97 + 0.06 * h01(b.i * 977 + 5, Math.floor(tHours * 360)));
-    return b.logK * earnedThisStage * share;
+    if (b.elite) return LOG_BOOST * swing(b, tHours, 0.5) * b.logK * earnedThisStage * (0.26 + 0.08 * drift(b.i * 31 + 11, tHours));   // elite: steadier hoard
+    const share = 0.04 + 0.56 * drift(b.i * 31 + 11, tHours * 3) * (0.97 + 0.06 * h01(b.i * 977 + 5, Math.floor(tHours * 360)));
+    return LOG_BOOST * swing(b, tHours, 0.15) * b.logK * earnedThisStage * share;
   }
   // effective played hours (Dimension 1 includes the speed steps; elite players: their own steady pace from ELITE_H)
   function effHours(b, tHours, dim){
     if (b.elite && dim !== 2) return tHours < ELITE_H ? 0 : b.elite.H0 + b.elite.G * (tHours - ELITE_H);
+    if (b.boost && dim !== 2 && tHours > BOOST_H) return b.boost.H0 + b.boost.G * (tHours - BOOST_H);
     let H = hoursAt(b, tHours);
     // Shadow Realm bot days start 13 h before the opening (8 AM ET), so evening players start right away; only hours after it count
     if (dim === 2) H = tHours <= SHADOW_SHIFT_H ? 0 : H - hoursAt(b, SHADOW_SHIFT_H);
@@ -530,7 +566,7 @@
     card.className = 'lb-card card-panel'; card.setAttribute('role', 'region'); card.setAttribute('aria-label', 'Leaderboards');
     card.innerHTML = '<div class="lb-head"><div class="lb-tabs" role="tablist">' +
       STATS.map(s => '<button class="lb-tab" role="tab" data-stat="' + s + '" title="' + TITLES[s] + '" aria-label="' + TITLES[s] + '">' + ICON(s) + '</button>').join('') +
-      '</div><button class="lb-dim" title="Switch dimension" hidden></button><button class="lb-x" aria-label="Close">×</button></div><div class="lb-title outlined"></div><ol class="lb-list"></ol><div class="lb-me" hidden></div>';
+      '</div><button class="lb-dim" title="Switch dimension" hidden></button><button class="lb-x" aria-label="Close">×</button></div><div class="lb-title outlined"></div><div class="lb-note">New global regions are now being accounted for</div><ol class="lb-list"></ol><div class="lb-me" hidden></div>';
     root.appendChild(btn); root.appendChild(card);
     listEl = card.querySelector('.lb-list'); titleEl = card.querySelector('.lb-title'); meEl = card.querySelector('.lb-me');
     card.addEventListener('pointerdown', e => e.stopPropagation());

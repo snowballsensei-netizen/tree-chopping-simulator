@@ -539,7 +539,7 @@ async function snapshot(page) {
     {
       const headSrc = require('child_process').execSync('git show HEAD:js/matchmaking.js', { cwd: path.join(__dirname, '..'), encoding: 'utf8' });
       const same = await mp.evaluate(src => {
-        const fw = { addEventListener(){}, TCS: { bus: { on(){}, emit(){} }, data: TCS.data, util: TCS.util, leaderboard: { isBot: () => false } } };   // HEAD never hit a leaderboard name
+        const fw = { addEventListener(){}, TCS: { bus: { on(){}, emit(){} }, data: TCS.data, util: TCS.util, leaderboard: TCS.leaderboard } };   // names are ignored below
         new Function('window', src)(fw);
         const old = fw.TCS.mm.bots, cur = TCS.mm.bots, strip = b => JSON.stringify(Object.assign({}, b, { name: 0 }));
         return { n: old.length, same: old.length === cur.length && old.every((b, i) => strip(b) === strip(cur[i])) };
@@ -553,15 +553,15 @@ async function snapshot(page) {
         const L = TCS.leaderboard, M = TCS.mmBots, all = L.bots.map(b => b.name).concat(M.list.map(b => b.name));
         const kinds = L.kinds.concat(M.kinds), cnt = k => kinds.filter(x => x === k).length;
         const low = all.map(n => n.toLowerCase());
-        return { n: all.length, uniq: new Set(low).size, re: all.every(n => /^[A-Za-z0-9_]{4,16}$/.test(n)),
+        return { n: all.length, uniq: new Set(low).size, re: all.every((n, i) => kinds[i] === 'native' ? /^[぀-ヿ一-鿿가-힯]+(_?\d{1,2})?$/.test(n) : /^[A-Za-z0-9_]{4,16}$/.test(n)), native: cnt('native'),
           dirty: all.filter(n => TCS.chat.clean(n) !== n), toxic: cnt('toxic'), kj: cnt('kj'),
           real: low.filter(n => L.REAL_TAKEN.includes(n)).length, eliteToxic: L.kinds.slice(-L.ELITE_N).filter(k => k === 'toxic').length };
       });
       check('all bot names (both pools) valid, unique, pass the chat filter unchanged, avoid real players', nm.n === 1270 && nm.uniq === 1270 && nm.re && !nm.dirty.length && nm.real === 0, nm);
-      check('~2-3% trash-talk names, some Korean/Japanese names, exactly one trash-talker among the elite', nm.toxic >= 0.015 * nm.n && nm.toxic <= 0.04 * nm.n && nm.kj >= 0.025 * nm.n && nm.eliteToxic === 1, nm);
+      check('~2-3% trash-talk names, some Korean/Japanese names, exactly one trash-talker among the elite', nm.toxic >= 0.015 * nm.n && nm.toxic <= 0.04 * nm.n && nm.kj >= 0.025 * nm.n && nm.eliteToxic === 1 && nm.native >= 20, nm);
       const el = await mp.evaluate(() => { const L = TCS.leaderboard, B = L.at(L.tick(), 1), names = L.bots.slice(-L.ELITE_N).map(b => b.name), out = {};
         L.STATS.forEach(s => { out[s] = names.map(n => B[s].findIndex(r => r.name === n) + 1); }); return out; });
-      check('elite players in the Dimension 1 top 25 of every board now', Object.values(el).every(a => a.every(r => r >= 1 && r <= 25)), el);
+      check('elite players in the Dimension 1 top 25 of every board now (logs swing: top 40)', Object.entries(el).every(([s, a]) => a.every(r => r >= 1 && r <= (s === 'logs' ? 40 : 25))), el);
       const sty = await mp.evaluate(() => {
         const nb = TCS.mm.bots.slice(300), cnt = { fast: 0, slow: 0, afk: 0 };
         nb.forEach(b => cnt[b.style]++);

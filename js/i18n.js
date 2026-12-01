@@ -292,6 +292,7 @@ Offline|Sin conexión|Offline|Hors ligne|Offline|오프라인|オフライン
 // ---- leaderboard
 Leaderboards|Clasificaciones|Rankings|Classements|Bestenlisten|순위표|ランキング
 Duel Wins|Duelos ganados|Duelos vencidos|Duels gagnés|Duellsiege|결투 승리|決闘の勝ち
+New global regions are now being accounted for|Ahora se incluyen nuevas regiones globales|Novas regiões globais agora estão sendo contabilizadas|Les nouvelles régions du monde sont désormais prises en compte|Neue globale Regionen werden jetzt berücksichtigt|새로운 글로벌 지역이 이제 반영됩니다|新しい世界の地域が反映されるようになりました
 Logs|Troncos|Toras|Bûches|Stämme|통나무|丸太
 Acorns|Bellotas|Bolotas|Glands|Eicheln|도토리|どんぐり
 Top {} · {s}|Top {} · {s}|Top {} · {s}|Top {} · {s}|Top {} · {s}|TOP {} · {s}|TOP{} · {s}
