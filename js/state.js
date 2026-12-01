@@ -117,7 +117,7 @@
 
     /* ---------- shop ---------- */
     // stage cost scaling: species mult x hardness^stage, so bonuses never make a later stage faster
-    costMult(){ const n = S.data.speciesIndex, k = D.STAGE_TAPER_FROM; return S.species().totalMult * Math.pow(D.STAGE_HARDNESS, Math.min(n, k)) * Math.pow(D.STAGE_TAPER, Math.max(0, n - k)); },
+    costMult(){ const n = S.data.speciesIndex, k = D.STAGE_TAPER_FROM; return S.species().totalMult * Math.pow(D.STAGE_HARDNESS, Math.min(n, k)) * Math.pow(D.STAGE_TAPER, Math.max(0, n - k)) * Math.pow(S.petMult(), D.PET_COST_EXP || 0); },
     stage(i){
       if (i === undefined) i = S.data.speciesIndex;
       const st = D.STAGES[i % D.STAGES.length], tier = Math.floor(i / D.STAGES.length);
