@@ -37,3 +37,4 @@ button.pl-opt:hover{background:#eef6ff}
 .poll-res{display:flex;flex-direction:column;gap:4px}
 .pr-q{font-size:16px;color:var(--ink)}
 .pr-q small{color:#777}
+.pr-real{font-size:14px;color:#777;margin:2px 0 6px}

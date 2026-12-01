@@ -487,6 +487,18 @@ async function snapshot(page) {
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'quests_desktop_claimed.png') });
     await page.keyboard.press('Escape'); await page.waitForTimeout(200);
     check('Esc closes the quest panel (settings stay closed)', await page.evaluate(() => !document.getElementById('quests-panel') && document.getElementById('shop').dataset.panel !== 'settings'));
+    const bg = await page.evaluate(async () => {
+      const S = TCS.state, d = S.data; d.perks.autoSwing = 1; d.pendingOffline = null; const wk = TCS.data.UPGRADES.find(u => u.type !== 'click'); d.owned[wk.id] = Math.max(d.owned[wk.id] || 0, 5);
+      let vis = 'visible'; Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => vis });
+      vis = 'hidden'; document.dispatchEvent(new Event('visibilitychange'));
+      S._hiddenAt = Date.now() - 8 * 3600 * 1000;   // pretend the tab sat in the background overnight
+      const w0 = d.wood, chops0 = d.stats.totalClicks || 0;
+      vis = 'visible'; document.dispatchEvent(new Event('visibilitychange'));
+      await new Promise(r => setTimeout(r, 1500));
+      const r = { woodNow: d.wood - w0, pending: d.pendingOffline ? d.pendingOffline.amount : 0, card: !!document.getElementById('offline-card'),
+        perSec8h: S.perSecond() * 8 * 3600, auto: S._auto };
+      delete document.visibilityState; const c = document.getElementById('offline-card'); if (c) c.remove(); d.pendingOffline = null; return r; });
+    check('background tab: no catch-up burst on return; away time paid as capped offline earnings with the welcome-back card', bg.woodNow < bg.perSec8h * 0.01 + 1e6 && bg.pending > 0 && bg.pending <= bg.perSec8h * 1.001 && bg.card && bg.auto <= 1, bg);
     const roll = await page.evaluate(([MON, DAY]) => { const Q = TCS.quests;
       Q._setNow(MON - DAY); const back = Q.list(); const backDay = back.day, backClaimed = back.daily[0].claimed;
       Q._setNow(MON + DAY); const q = Q.list();

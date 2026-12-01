@@ -237,8 +237,10 @@ const benign = t => /fonts\.(googleapis|gstatic)\.com|ERR_INTERNET|permission|PE
       return { counts: await TCS.poll.results(), again, mine: !!document.querySelector('#poll-card .pl-opt.res.mine') };
     });
     check('vote counts once, can\'t vote twice', pollRes.mine && pollRes.counts && pollRes.counts[1] === 1 && pollRes.counts[0] === 0 && pollRes.again === 'permission-denied', pollRes);
-    const adminSees = await Z.page.waitForFunction(() => /1 votes|1 · 100%/.test((document.querySelector('.panel-settings .poll-res') || {}).textContent || ''), null, { timeout: 15000 }).then(() => true, () => false);
-    check('admin panel shows live poll results', adminSees);
+    const adminSees = await Z.page.waitForFunction(() => /REAL PLAYERS Oak 0 · Pine 1 · Birch 0/.test((document.querySelector('.panel-settings .poll-res') || {}).textContent || ''), null, { timeout: 15000 }).then(() => true, () => false);
+    check('admin panel shows live poll results (real votes listed apart)', adminSees);
+    const crowd = await B.page.evaluate(() => { const t = Date.now(), c = TCS.poll.crowd({ id: 'pz', opts: ['Yes', 'No'], at: t - 1800000, ends: t }); return { c, early: TCS.poll.crowd({ id: 'pz', opts: ['Yes', 'No'], at: t, ends: t + 1800000 }) }; });
+    check('crowd votes: thousands by the end, most on the positive answer, none at the start', crowd.c[0] + crowd.c[1] > 1000 && crowd.c[0] > 2.5 * crowd.c[1] && crowd.c[1] > 0 && crowd.early[0] + crowd.early[1] === 0, crowd);
 
     // ---- leaderboard: own doc, rules, unauthenticated read, a big player shows (highlighted) on the merged menu board
     const lbW = await B.page.evaluate(async () => {
