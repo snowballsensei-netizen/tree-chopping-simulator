@@ -323,13 +323,25 @@
   /* ---------- duel vignette: a small, light copy of a stage (ground checker disc, a few accent props, lights) ---------- */
   // vignette(i) -> {root (Group: ground + props + lights), env, sky (hex), dispose()}; the tree sits at the origin, the lumberjack at (-3, 0, 0.35)
   const VIG_SPOTS = [[-5.4, -1.6], [-4.8, 2.4], [-1.6, 2.6], [1.9, 2.3], [3.6, 0.6], [2.6, -2.4], [-1.2, -2.6], [5.2, -1.2]];
-  function vignette(i){
+  function vignette(i, shadow){   // shadow: the Shadow Realm look of stage i (palette remap, lights, gradient sky)
     i = ((Math.floor(i) % 8) + 8) % 8;
-    const env = STAGES[i].env, root = new THREE.Group();
+    if (shadow == null) shadow = isShadow();
+    const env = shadow ? shadowEnv(i) : STAGES[i].env, root = new THREE.Group();
     seed = 5000 + i * 131;
     const b = Builder();
     VIG_SPOTS.forEach(([x, z], k) => { b.prop(x + R(-0.3, 0.3), z + R(-0.3, 0.3), R(0, PI * 2), R(1.3, 1.6), 0); pickOf(ACCENTS[i])(b); });
-    root.add(bake(b, { value: 99 }));
+    const props = bake(b, { value: 99 });
+    if (shadow){
+      tintStage(props, i);
+      const s = SH[i], sky = new THREE.Mesh(new THREE.SphereGeometry(70, 32, 16), new THREE.ShaderMaterial({
+        side: THREE.BackSide, depthWrite: false, fog: false,
+        uniforms: { top: { value: new THREE.Color(s.top) }, hor: { value: new THREE.Color(s.hor) } },
+        vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'uniform vec3 top; uniform vec3 hor; varying vec3 vP; void main(){ float h = clamp(normalize(vP).y, 0.0, 1.0); gl_FragColor = vec4(mix(hor, top, pow(h, 0.55)), 1.0); }'
+      }));
+      sky.renderOrder = -10; sky.raycast = () => {}; root.add(sky);
+    }
+    root.add(props);
     const c = document.createElement('canvas'); c.width = c.height = 2;
     const x = c.getContext('2d'); x.fillStyle = env.ground[0]; x.fillRect(0, 0, 2, 2); x.fillStyle = env.ground[1]; x.fillRect(0, 0, 1, 1); x.fillRect(1, 1, 1, 1);
     const tex = new THREE.CanvasTexture(c); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
@@ -338,7 +350,7 @@
     g.rotation.x = -PI / 2; g.position.set(1, 0, 1); root.add(g);
     root.add(new THREE.HemisphereLight(env.hemi[0], env.hemi[1], env.hemi[2]));
     const sun = new THREE.DirectionalLight(env.sun[0], env.sun[1]); sun.position.set(-6, 12, 8); root.add(sun);
-    return { root, env, sky: env.sky, dispose(){ U.disposeTree(root); } };
+    return { root, env, sky: env.sky, shadow, dispose(){ U.disposeTree(root); } };
   }
 
   /* ---------- environment (ground / sky / lights) ---------- */

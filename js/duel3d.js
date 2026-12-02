@@ -18,14 +18,22 @@
     ['hat', 'face', 'boots', 'back'].forEach((slot, k) => { const id = p[k]; if (id && byId[id] && byId[id].slot === slot) out[slot] = id; });
     return out;
   }
+  // the stage's tree species; in the Shadow Realm the same recolour as state.species() (obsidian bark, glowing leaves)
+  function speciesOf(i, shadow){
+    const D = TCS.data, sp = D.SPECIES[i];
+    if (!shadow || !D.SHADOW_LEAVES) return sp;
+    const L = D.SHADOW_LEAVES[i % D.SHADOW_LEAVES.length];
+    return Object.assign({}, sp, { bark: 0x4a3478, barkDark: 0x2e2050, leaf: L[0], leaf2: L[1], inner: 0xc9a6ff, emissive: 0x24104a, shadow: true });
+  }
+  const inShadow = () => { try { return !!(TCS.state && TCS.state.loaded && TCS.state.dim() === 2); } catch(e){ return false; } };
   function build(o){
-    const stage = ((o.stage | 0) % 8 + 8) % 8;
+    const stage = ((o.stage | 0) % 8 + 8) % 8, shadow = inShadow();
     const scene = new THREE.Scene();
-    const vg = TCS.world.vignette(stage);
+    const vg = TCS.world.vignette(stage, shadow);
     scene.add(vg.root);
     scene.background = new THREE.Color(vg.sky);
     scene.fog = new THREE.Fog(vg.sky, 22, 46);
-    const trunk = SC.makeTrunk(TCS.data.SPECIES[stage], 4);
+    const sp = speciesOf(stage, shadow), trunk = SC.makeTrunk(sp, 4);
     const pivot = new THREE.Group(); pivot.add(trunk.group); scene.add(pivot);   // tip-over pivot at the base
     const lj = SC.makeLumberjack();
     lj.root.position.copy(LJ_POS); lj.root.scale.setScalar(1.35); scene.add(lj.root);
@@ -37,7 +45,7 @@
     });
     lj.root.traverse(x => { if (x.userData.fxSpin) spin.push(x); });
     const cam = new THREE.PerspectiveCamera(35, 1, 0.1, 80);
-    return { el: o.el, stage, cos, scene, vg, trunk, pivot, lj, cam, spin, queue: 0, qT: 0, fallen: false, shakeT: 0, role: null, oT: 0, zoom: 0, dim: 0, conf: null };
+    return { el: o.el, stage, sp, cos, scene, vg, trunk, pivot, lj, cam, spin, queue: 0, qT: 0, fallen: false, shakeT: 0, role: null, oT: 0, zoom: 0, dim: 0, conf: null };
   }
 
   function hit(s){
@@ -89,7 +97,7 @@
   }
   // confetti / leaf / chip bits in the winner's stage colours (one plane geometry + a few private materials)
   function confetti(s, n){
-    const sp = TCS.data.SPECIES[s.stage];
+    const sp = s.sp;
     const g = s.conf ? s.conf.geo : new THREE.PlaneGeometry(0.22, 0.14);
     const mats = s.conf ? s.conf.mats : [sp.leaf, sp.leaf2, 0xffe25a, sp.bark, 0xff7a5a, 0xffffff].map(c => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
     const c = s.conf || (s.conf = { geo: g, mats, bits: [], root: new THREE.Group() });
