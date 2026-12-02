@@ -532,7 +532,14 @@
     try { TCS.audio.play('achievement'); } catch(e){}
   }
   LB._applyAwards = applyAwards;
-  const awardsNow = () => { if (seasonOpen()) LB.checkAwards().then(applyAwards); };
+  // hand-granted Season 1 awards (players the automatic check missed), by account username
+  const GRANTED = { yatzy7521: { founder: true, champion: true } };
+  const awardsNow = () => {
+    if (!seasonOpen()) return;
+    const cl = C(), g = cl && cl.username && GRANTED[String(cl.username).toLowerCase()];
+    if (g) applyAwards(g);
+    LB.checkAwards().then(applyAwards);
+  };
   bus.on('load', () => setTimeout(awardsNow, 1500));
   setInterval(() => { if (TCS.state && TCS.state.loaded) awardsNow(); }, 60000);   // a game left open across the season start
 
