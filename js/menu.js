@@ -200,11 +200,6 @@
             <button class="btn btn-green btn-small" data-act="play">Play</button>
             <button class="btn btn-red btn-small" data-act="delete">Delete</button>
           </div>
-          <div class="slot-confirm" hidden>
-            <span class="outlined outlined-sm">Delete forever?</span>
-            <button class="btn btn-red btn-small" data-act="yes">Yes</button>
-            <button class="btn btn-grey btn-small" data-act="no">No</button>
-          </div>
         </div>`;
       }
     }
@@ -227,12 +222,48 @@
       const commit = () => { const v = name.value.trim().slice(0, 20); if (v) TCS.state.renameSlot(user, slot, v); else name.value = TCS.state.slotInfo(user, slot).profileName; };
       name.addEventListener('change', commit);
       name.addEventListener('keydown', e => { if (e.key === 'Enter') name.blur(); });
-      const confirmBox = el.querySelector('.slot-confirm'), actions = el.querySelector('.slot-actions');
       el.querySelector('[data-act=play]').onclick = () => { click(); commit(); TCS.menu.startGame(user, slot); };
-      el.querySelector('[data-act=delete]').onclick = () => { click(); actions.hidden = true; confirmBox.hidden = false; confirmBox.querySelector('[data-act=no]').focus({ preventScroll: true }); };
-      confirmBox.querySelector('[data-act=no]').onclick = () => { click(); confirmBox.hidden = true; actions.hidden = false; };
-      confirmBox.querySelector('[data-act=yes]').onclick = () => { click(); TCS.state.deleteSlot(user, slot); renderProfiles(); };
+      el.querySelector('[data-act=delete]').onclick = () => { click(); askDelete(user, slot); };
     });
+  }
+
+  /* ---------- delete a profile: a popup that shows what is lost, needs DELETE typed and unlocks after a few seconds,
+     so a double click on Delete can never wipe a save ---------- */
+  const DEL_WAIT = 4;
+  function askDelete(user, slot){
+    const info = TCS.state.slotInfo(user, slot); if (!info) return;
+    const U = TCS.util, name = info.profileName || ('Profile ' + (slot + 1));
+    const shadow = TCS.state.slotInfo(user, slot + 3);
+    const box = document.createElement('div'); box.className = 'del-modal';
+    box.innerHTML = `<div class="del-box card-panel" role="alertdialog" aria-modal="true">
+      <h2 class="outlined del-title">Delete profile?</h2>
+      <div class="del-name">${esc(name)}</div>
+      <div class="slot-stats del-stats">
+        <span><b>Wood</b>${esc(U.fmt(info.lifetimeWood))}</span><span><b>Rebirths</b>${info.rebirths}</span>
+        <span><b>Tree</b>${esc(info.species)}</span><span><b>Time</b>${esc(U.fmtTime(info.playTime))}</span>
+      </div>
+      <div class="del-warn"><b>All of this progress will be gone forever.</b><br>Your upgrades, pets, outfits and achievements on this profile are lost${shadow ? ', and so is its Shadow Realm save' : ''}.<br>This can't be undone, not even by an admin.</div>
+      <label class="del-label">Type DELETE to confirm:</label>
+      <input class="del-input" maxlength="10" autocomplete="off" spellcheck="false" placeholder="DELETE">
+      <div class="menu-row del-row">
+        <button class="btn menu-btn btn-grey del-cancel">Keep it</button>
+        <button class="btn menu-btn btn-red del-go" disabled></button>
+      </div></div>`;
+    root.appendChild(box);
+    const input = box.querySelector('.del-input'), go = box.querySelector('.del-go'), cancel = box.querySelector('.del-cancel');
+    let left = DEL_WAIT;
+    const typed = () => input.value.trim().toUpperCase() === 'DELETE';
+    const paint = () => { go.disabled = left > 0 || !typed(); go.textContent = left > 0 ? 'Wait ' + left : 'Delete forever'; };
+    const timer = setInterval(() => { left--; paint(); if (left <= 0) clearInterval(timer); }, 1000);
+    const close = () => { clearInterval(timer); document.removeEventListener('keydown', onKey, true); box.remove(); };
+    const onKey = e => { if (e.key === 'Escape'){ e.preventDefault(); e.stopImmediatePropagation(); click(); close(); } };
+    document.addEventListener('keydown', onKey, true);
+    input.addEventListener('input', () => { input.classList.toggle('bad', input.value.length >= 6 && !typed()); paint(); });
+    input.addEventListener('keydown', e => { if (e.key === 'Enter' && !go.disabled) go.click(); });
+    cancel.onclick = () => { click(); close(); };
+    go.onclick = () => { if (go.disabled) return; click(); close(); TCS.state.deleteSlot(user, slot); renderProfiles(); };
+    paint();
+    cancel.focus({ preventScroll: true });
   }
 
   renderProfiles.again = () => { renderProfiles.syncing = true; try { renderProfiles(); } finally { renderProfiles.syncing = false; } };

@@ -283,6 +283,15 @@ Tree|Árbol|Árvore|Arbre|Baum|나무 종류|木
 Time|Tiempo|Tempo|Temps|Zeit|시간|時間
 Play|Jugar|Jogar|Jouer|Spielen|플레이|プレイ
 Delete|Borrar|Apagar|Supprimer|Löschen|삭제|削除
+Delete profile?|¿Borrar perfil?|Apagar perfil?|Supprimer le profil ?|Profil löschen?|프로필을 삭제할까요?|プロフィールを削除する？
+All of this progress will be gone forever.|Todo este progreso se perderá para siempre.|Todo esse progresso vai sumir para sempre.|Toute cette progression sera perdue pour toujours.|Dieser ganze Fortschritt ist für immer weg.|이 진행 상황이 영원히 사라져요.|この進行はすべて永久に消えるよ。
+Your upgrades, pets, outfits and achievements on this profile are lost.|Se pierden las mejoras, mascotas, atuendos y logros de este perfil.|Os upgrades, pets, roupas e conquistas deste perfil serão perdidos.|Les améliorations, familiers, tenues et succès de ce profil seront perdus.|Upgrades, Haustiere, Outfits und Erfolge dieses Profils gehen verloren.|이 프로필의 업그레이드, 펫, 의상, 업적이 모두 사라져요.|このプロフィールのアップグレード、ペット、衣装、実績が消えるよ。
+Your upgrades, pets, outfits and achievements on this profile are lost, and so is its Shadow Realm save.|Se pierden las mejoras, mascotas, atuendos y logros de este perfil, y también su partida del Reino Sombrío.|Os upgrades, pets, roupas e conquistas deste perfil serão perdidos, e o save do Reino Sombrio também.|Les améliorations, familiers, tenues et succès de ce profil seront perdus, ainsi que sa sauvegarde du Royaume des Ombres.|Upgrades, Haustiere, Outfits und Erfolge dieses Profils gehen verloren, ebenso sein Schattenreich-Spielstand.|이 프로필의 업그레이드, 펫, 의상, 업적과 그림자 왕국 저장 데이터까지 모두 사라져요.|このプロフィールのアップグレード、ペット、衣装、実績と、影の世界のセーブも消えるよ。
+This can't be undone, not even by an admin.|No se puede deshacer, ni siquiera un admin puede.|Não dá para desfazer, nem um admin consegue.|Impossible d'annuler, même pour un admin.|Das kann niemand rückgängig machen, auch kein Admin.|되돌릴 수 없어요. 관리자도 못 해요.|元に戻せないよ。管理者でも無理。
+Type DELETE to confirm:|Escribe DELETE para confirmar:|Digite DELETE para confirmar:|Tape DELETE pour confirmer :|Tippe DELETE zum Bestätigen:|확인하려면 DELETE를 입력하세요:|確認するには DELETE と入力してね：
+Keep it|Conservarlo|Manter|Le garder|Behalten|유지하기|残す
+Wait {}|Espera {}|Espere {}|Attends {}|Warte {}|{}초 대기|あと{}秒
+Delete forever|Borrar para siempre|Apagar para sempre|Supprimer pour toujours|Für immer löschen|영원히 삭제|完全に削除
 Delete forever?|¿Borrar para siempre?|Apagar para sempre?|Supprimer pour toujours ?|Für immer löschen?|영원히 삭제할까요?|完全に削除する？
 Yes|Sí|Sim|Oui|Ja|네|はい
 No|No|Não|Non|Nein|아니요|いいえ
