@@ -84,6 +84,11 @@
     }
     const H = LB.makeHandles(0x7c5e12, BOTS.length, LB.bots.map(b => b.name));
     BOTS.forEach((b, i) => { b.name = H.names[i]; BYLOW[b.name.toLowerCase()] = b; });
+    // Season 1 looks: ~8% wear the Founder's (shadow) crown; two champions also have the Shadow Champion Wings and click fast
+    // (cos gets a 4th 'back' part, read by duel3d.js parseCos)
+    const rc = rng(0x5ad0c0);
+    BOTS.forEach(b => { if (rc() < 0.08){ const p = b.cos.split('|'); p[0] = 'founder'; b.cos = p.join('|'); } });
+    [137, 611].forEach(k => { const b = BOTS[k], p = b.cos.split('|'); p[0] = 'founder'; p[3] = 'shadowwings'; b.cos = p.join('|'); b.style = 'fast'; b.rate = 42; b.champion = true; });
     KINDS = H.kinds;
   })();
   TCS.mmBots = {

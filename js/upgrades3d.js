@@ -8,7 +8,28 @@
   const TCS = window.TCS;
   const THREE = window.THREE;
   const U = TCS.util, M = TCS.model;
-  const P = (t, s, c, o) => M.part(t, s, c, o);
+  // Shadow Realm reskin: while `recolor` is on (building a D.SHADOW_UPGRADES model in dimension 2) every part colour is remapped
+  // to the realm's palette (wood/red/orange -> violet-magenta, yellow -> cyan, green -> teal, blue -> indigo, greys -> lilac),
+  // and bright parts glow a little.
+  let recolor = false;
+  const _hsl = {}, _c = new THREE.Color();
+  function shade(hex){
+    _c.setHex(hex).getHSL(_hsl);
+    const h = _hsl.h, sat = _hsl.s, l = _hsl.l;
+    if (sat < 0.15) return _c.setHSL(0.74, 0.32, Math.min(0.9, l * 1.05 + 0.03)).getHex();
+    const nh = h < 0.11 || h > 0.93 ? 0.8 + (h > 0.5 ? h - 1 : h) * 0.6 : h < 0.2 ? 0.5 : h < 0.45 ? 0.46 : h < 0.7 ? 0.7 : 0.9;
+    return _c.setHSL((nh + 1) % 1, Math.max(sat, 0.6), Math.min(0.78, l * 1.08)).getHex();
+  }
+  function P(t, s, c, o){
+    if (!recolor || typeof c !== 'number') return M.part(t, s, c, o);
+    const nc = shade(c); _c.setHex(nc).getHSL(_hsl);
+    o = Object.assign({}, o);
+    if (o.emissive != null) o.emissive = shade(o.emissive);
+    else if (_hsl.l > 0.55){ o.emissive = nc; o.emissiveIntensity = 0.3; }
+    return M.part(t, s, nc, o);
+  }
+  const themed = id => { try { return TCS.state.loaded && TCS.state.dim() === 2 && !!TCS.data.SHADOW_UPGRADES[id]; } catch(e){ return false; } };
+  function buildOf(id){ const d = defs[id]; recolor = themed(id); try { return d.build(); } finally { recolor = false; } }
   const SC = () => TCS.scene;
   const PI = Math.PI;
 
@@ -776,7 +797,7 @@ P('box', [0.14, 0.8, 0.22, 0.05], 0x5c6670, { parent: a, pos: [0, 0, 0.98], abs:
     if (d.cap){
       i.root = new THREE.Group(); SC().addToWorld(i.root);
     } else {
-      i.root = bake(d.build()); i.root.position.set(d.pos[0], 0, d.pos[1]);
+      i.root = bake(buildOf(id)); i.root.position.set(d.pos[0], 0, d.pos[1]);
       const f = d.face || [0, 0]; if (d.face !== undefined || (d.pos[0] || d.pos[1])) faceTo(i.root, f[0], f[1]);
       if (d.pos[0] === 0 && d.pos[1] === 0) i.root.rotation.y = 0;
       SC().addToWorld(i.root); if (!d.hidden) U.popIn(i.root, d.scale || 1);
@@ -790,7 +811,7 @@ P('box', [0.14, 0.8, 0.22, 0.05], 0x5c6670, { parent: a, pos: [0, 0, 0.98], abs:
     if (d.cap){
       const want = count(n, d.cap, d.step);
       while (i.copies.length < want){
-        const k = i.copies.length, c = bake(d.build()), p = d.copyPos(k), s = c.scale.x;
+        const k = i.copies.length, c = bake(buildOf(i.id)), p = d.copyPos(k), s = c.scale.x;
         c.position.set(p[0], 0, p[1]);
         if (d.copyFace) faceTo(c, d.copyFace[0], d.copyFace[1]); else if (d.copyRot) c.rotation.y = d.copyRot(k);
         i.root.add(c); i.copies.push(c); U.popIn(c, s);
@@ -809,7 +830,7 @@ P('box', [0.14, 0.8, 0.22, 0.05], 0x5c6670, { parent: a, pos: [0, 0, 0.98], abs:
     axeOwner = want;
     const lj = SC().lumberjack; if (!lj || !lj.setAxe) return;
     if (!want){ lj.setAxe(null); chainsawGroup = null; return; }
-    const g = defs[want].build();
+    const g = buildOf(want);
     lj.setAxe(g); U.trackOutlines(g);
     chainsawGroup = want === 'chainsaw' ? g : null;
   }
@@ -828,7 +849,8 @@ P('box', [0.14, 0.8, 0.22, 0.05], 0x5c6670, { parent: a, pos: [0, 0, 0.98], abs:
   }
   let iconR = null, iconScene = null, iconCam = null;
   function icon(id){
-    if (iconCache[id]) return iconCache[id];
+    const key = themed(id) ? id + ':shadow' : id;
+    if (iconCache[key]) return iconCache[key];
     const d = defs[id]; if (!d) return null;
     try {
       if (!iconR){
@@ -840,7 +862,7 @@ P('box', [0.14, 0.8, 0.22, 0.05], 0x5c6670, { parent: a, pos: [0, 0, 0.98], abs:
         const sun = new THREE.DirectionalLight(0xffffff, 1.8); sun.position.set(3, 5, 4); iconScene.add(sun);
         iconCam = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
       }
-      let obj = d.build();
+      let obj = buildOf(id);
       if (d.cap && obj.userData.w === undefined && id === 'robots'){ /* single robot */ }
       if (d.axe){ obj.rotation.set(-PI / 2, 0, 0); const mid = new THREE.Group(); mid.rotation.y = PI / 2; mid.add(obj); const w = new THREE.Group(); w.rotation.z = -0.65; w.add(mid); obj = w; }
       obj.traverse(o => { if (o.name === '__shadow') o.visible = false; });
@@ -861,7 +883,7 @@ P('box', [0.14, 0.8, 0.22, 0.05], 0x5c6670, { parent: a, pos: [0, 0, 0.98], abs:
       iconR.setClearColor(0x000000, 0); iconR.render(iconScene, iconCam);
       const url = iconR.domElement.toDataURL('image/png');
       iconScene.remove(obj); U.forgetOutlines(obj);
-      iconCache[id] = url; saveIcons();
+      iconCache[key] = url; saveIcons();
       return url;
     } catch(e){ console.error(e); return null; }
   }
@@ -871,6 +893,13 @@ P('box', [0.14, 0.8, 0.22, 0.05], 0x5c6670, { parent: a, pos: [0, 0, 0.98], abs:
   TCS.upgrades3d = {
     init(){
       initPools();
+      // entering / leaving the Shadow Realm: rebuild every model so the reskinned ones switch look
+      let dimNow = 1;
+      TCS.bus.on('load', () => {
+        const dm = TCS.state.dim(); if (dm === dimNow) return; dimNow = dm;
+        for (const id of ORDER){ const i = inst[id]; if (i){ if (i.def.axe) delete inst[id]; else destroy(i); } }
+        axeOwner = '?'; TCS.upgrades3d.sync(TCS.state.data.owned);
+      });
       TCS.bus.on('chopImpact', e => { if (inst.whetstone) sparkBurst(e.point, 9); });
     },
     sync(owned){

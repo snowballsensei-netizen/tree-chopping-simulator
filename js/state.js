@@ -71,7 +71,7 @@
         displayName: sp.name + (tier ? ' ' + roman(tier + 1) : '') });
       if (S.dim() === 2){   // Shadow Realm: obsidian bark, glowing leaves, violet heartwood
         const L = D.SHADOW_LEAVES[i % D.SHADOW_LEAVES.length];
-        Object.assign(out, { bark: 0x2e2244, barkDark: 0x1b1430, leaf: L[0], leaf2: L[1], inner: 0xc9a6ff, emissive: 0x24104a, shadow: true,
+        Object.assign(out, { bark: 0x4a3478, barkDark: 0x2e2050, leaf: L[0], leaf2: L[1], inner: 0xc9a6ff, emissive: 0x24104a, shadow: true,
           displayName: 'Shadow ' + out.displayName });
       }
       return out;
@@ -91,7 +91,8 @@
         (S.coffeeActive() ? D.COFFEE_MULT : 1) * S.techMult('all') * S.petMult();
     },
     // pets from eggs (eggs.js): every hatched pet multiplies production, more with each duplicate level
-    petMult(){ const P = TCS.data.PETS, p = S.data.pets || {}; let m = 1; if (P) P.forEach(x => { const l = p[x.id] || 0; if (l > 0) m *= x.mult + x.per * (l - 1); }); return m; },
+    petList(){ return S.dim() === 2 ? TCS.data.SHADOW_PETS : TCS.data.PETS; },
+    petMult(){ const P = S.petList(), p = S.data.pets || {}; let m = 1; if (P) P.forEach(x => { const l = p[x.id] || 0; if (l > 0) m *= x.mult + x.per * (l - 1); }); return m; },
     techMult(target){
       let m = 1;
       for (const id in S.data.tech){ if (!S.data.tech[id]) continue; const t = D.techById[id]; if (t && t.effect.target === target) m *= t.effect.mult; }
@@ -117,12 +118,14 @@
 
     /* ---------- shop ---------- */
     // stage cost scaling: species mult x hardness^stage, so bonuses never make a later stage faster
-    costMult(){ const n = S.data.speciesIndex, k = D.STAGE_TAPER_FROM; return S.species().totalMult * Math.pow(D.STAGE_HARDNESS, Math.min(n, k)) * Math.pow(D.STAGE_TAPER, Math.max(0, n - k)) * Math.pow(S.petMult(), D.PET_COST_EXP || 0); },
+    costMult(){ const n = S.data.speciesIndex, k = D.STAGE_TAPER_FROM; return S.species().totalMult * Math.pow(D.STAGE_HARDNESS, Math.min(n, k)) * Math.pow(D.STAGE_TAPER, Math.max(0, n - k)) * Math.pow(S.petMult(), D.PET_COST_EXP || 0) * (S.dim() === 2 ? D.SHADOW_COST || 1 : 1); },
     stage(i){
       if (i === undefined) i = S.data.speciesIndex;
       const st = D.STAGES[i % D.STAGES.length], tier = Math.floor(i / D.STAGES.length);
-      return { name: st.name + (tier ? ' ' + roman(tier + 1) : ''), species: st.species, index: i, tier };
+      return { name: (S.dim() === 2 ? D.SHADOW_STAGES[i % D.STAGES.length] : st.name) + (tier ? ' ' + roman(tier + 1) : ''), species: st.species, index: i, tier };
     },
+    // upgrade display name: the Shadow Realm renames some (D.SHADOW_UPGRADES)
+    upName(id){ const u = D.upgradeById[id]; return (S.dim() === 2 && D.SHADOW_UPGRADES[id]) || (u && u.name) || id; },
     maxLevel(id){ return D.upgradeById[id].max; },
     isMaxed(id){ return (S.data.owned[id] || 0) >= D.upgradeById[id].max; },
     maxedCount(){ return D.UPGRADES.filter(u => S.isMaxed(u.id)).length; },
@@ -242,10 +245,11 @@
 
     /* ---------- rebirth ---------- */
     // Moving to the next stage needs (nearly) every upgrade maxed: at most REBIRTH_ALLOWED_UNMAXED not maxed.
-    canRebirth(){ return S.unmaxedCount() <= D.REBIRTH_ALLOWED_UNMAXED; },
+    allowedUnmaxed(){ return D.REBIRTH_ALLOWED_UNMAXED + (S.dim() === 2 ? D.SHADOW_EXTRA_UNMAXED || 0 : 0); },
+    canRebirth(){ return S.unmaxedCount() <= S.allowedUnmaxed(); },
     // Acorns: fixed per stage cleared (grows with the stage) + a bonus per upgrade maxed beyond the rule, x Seed Bank.
     acornsOnRebirth(){
-      const extra = Math.max(0, D.REBIRTH_ALLOWED_UNMAXED - S.unmaxedCount());
+      const extra = Math.max(0, S.allowedUnmaxed() - S.unmaxedCount());
       const base = D.ACORNS_BASE + D.ACORNS_PER_STAGE * S.data.speciesIndex + D.ACORNS_EXTRA_MAXED * extra;
       return Math.floor(base * (1 + 0.1 * S.perk('seedBank')));
     },
@@ -383,7 +387,7 @@
       D.UPGRADES.forEach(u => {
         if (u.type === 'click' || !(d.owned[u.id] > 0)) return;
         const amt = S.upgradeOutput(u.id) * mult;
-        if (amt > 0) lines.push({ id: u.id, name: u.name, owned: d.owned[u.id], amount: amt });
+        if (amt > 0) lines.push({ id: u.id, name: S.upName(u.id), owned: d.owned[u.id], amount: amt });
       });
       const amount = lines.reduce((a, l) => a + l.amount, 0);
       if (amount > 0 && secs > 5){

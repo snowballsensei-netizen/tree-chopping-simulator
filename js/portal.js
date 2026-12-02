@@ -37,6 +37,9 @@
     btn.classList.toggle('locked', !open); btn.classList.toggle('in-shadow', dim === 2);
     btn.title = !open ? 'Shadow Realm — opens in ' + left() : dim === 2 ? 'Return to Dimension 1' : 'Enter the Shadow Realm';
     btn.querySelector('.pt-time').textContent = !open ? left() : dim === 2 ? 'DIM 1' : 'ENTER';
+    // shrink the label to fit the button once it is translated (ENTRAR / BETRETEN are wider than ENTER)
+    requestAnimationFrame(() => { const t = btn && btn.querySelector('.pt-time'); if (!t) return; t.style.fontSize = '';
+      const w = t.scrollWidth, max = btn.clientWidth - 4; if (w > max && max > 0) t.style.fontSize = Math.floor(100 * max / w) + '%'; });
     if (wasOpen === false && open && S().loaded && dim === 1){
       btn.classList.add('pulse');
       try { TCS.ui.toast('<b>The Shadow Realm is open!</b><br><small>Season 1 has begun — tap the portal</small>', ICON); TCS.audio.play('achievement'); } catch(e){}

@@ -544,7 +544,7 @@ async function snapshot(page) {
     await mp.waitForTimeout(600);
     const pool = await mp.evaluate(() => { const b = TCS.mm.bots, low = b.map(x => x.name.toLowerCase()), ids = TCS.data.cosmeticById;
       return { n: b.length, uniq: new Set(low).size, re: b.every(x => /^[A-Za-z0-9_]{4,16}$/.test(x.name)), lb: b.filter(x => TCS.leaderboard.isBot(x.name)).length,
-        looks: b.every(x => x.stage >= 0 && x.stage <= 7 && x.cos.split('|').length === 3 && x.cos.split('|').every(c => !c || ids[c])), stages: new Set(b.map(x => x.stage)).size,
+        looks: b.every(x => x.stage >= 0 && x.stage <= 7 && (x.cos.split('|').length === 3 || x.champion) && x.cos.split('|').every(c => !c || ids[c])), stages: new Set(b.map(x => x.stage)).size,
         isBot: TCS.mmBots.isBot(b[7].name.toUpperCase()) && !TCS.mmBots.isBot('nobody_here_x'), taken: TCS.accounts.validateUsername(b[3].name), btn: !!document.querySelector('#outfit-btns .mm-btn') }; });
     check('800 matchmaking bots: unique, valid names, distinct from leaderboard bots, real cosmetics, names taken for sign-up, button in #outfit-btns',
       pool.n === 800 && pool.uniq === 800 && pool.re && pool.lb === 0 && pool.looks && pool.stages === 8 && pool.isBot && pool.taken === 'Username taken' && pool.btn, pool);
@@ -553,7 +553,7 @@ async function snapshot(page) {
       const same = await mp.evaluate(src => {
         const fw = { addEventListener(){}, TCS: { bus: { on(){}, emit(){} }, data: TCS.data, util: TCS.util, leaderboard: TCS.leaderboard } };   // names are ignored below
         new Function('window', src)(fw);
-        const old = fw.TCS.mm.bots, cur = TCS.mm.bots, strip = b => JSON.stringify(Object.assign({}, b, { name: 0, style: 0, rate: 0 }));
+        const old = fw.TCS.mm.bots, cur = TCS.mm.bots, strip = b => JSON.stringify(Object.assign({}, b, { name: 0, style: 0, rate: 0, cos: 0, champion: 0 }));
         return { n: old.length, same: old.length === cur.length && old.every((b, i) => strip(b) === strip(cur[i])) };
       }, headSrc);
       check('800 matchmaking bots: looks / stage / skill per index unchanged vs HEAD', same.n === 800 && same.same, same);
@@ -720,7 +720,11 @@ async function snapshot(page) {
       const sh = await pg.evaluate(() => ({ dim: TCS.state.dim(), slot: TCS.state.profile.slot, wood: TCS.state.data.wood, rb: TCS.state.data.stats.rebirths,
         name: TCS.state.species().displayName, bg: TCS.scene.scene.background.getHexString(), dress: !!TCS.scene.scene.getObjectByName('shadowDressing') }));
       check('portal opens a fresh 0% Shadow Realm save', sh.dim === 2 && sh.slot === 3 && sh.wood === 0 && sh.rb === 0, sh);
-      check('Shadow Realm: night world + shadow trees', sh.bg === '160b30' && sh.dress && /^Shadow /.test(sh.name), sh);
+      const sx = await pg.evaluate(() => ({ shop: document.querySelector('.up-card .c-name').textContent, stage: TCS.state.stage(0).name, cost: TCS.state.costMult(),
+        roll: [0, 0.8, 0.95, 0.996, 0.99999].map(r => TCS.eggs.roll(r)).join(), unmax: TCS.state.allowedUnmaxed(), egg: /3a2470/.test(TCS.eggs.btn.innerHTML) }));
+      check('Shadow Realm: own upgrade names, stage names, eggs and pets; 45% prices; 2 more unmaxed allowed',
+        sx.shop === 'Void Whetstone' && sx.stage === 'Moonlit Meadow' && Math.abs(sx.cost - 0.45) < 1e-9 && sx.roll === 'wisp,voidcat,moonbat,voidwyrm,eclipse' && sx.unmax === 10 && sx.egg, sx);
+      check('Shadow Realm: night world + shadow trees', sh.bg === 'b062e0' && sh.dress && /^Shadow /.test(sh.name), sh);
       await pg.evaluate(() => { TCS.state.data.wood = 99; TCS.state.save(); });
       await pg.reload(); await pg.waitForFunction(() => window.TCS && TCS.ready && TCS.state.loaded, null, { timeout: 30000 }); await pg.waitForTimeout(800);
       check('Play resumes the dimension last played', await pg.evaluate(() => TCS.state.dim() === 2 && TCS.state.data.wood >= 99));
@@ -728,7 +732,7 @@ async function snapshot(page) {
       await pg.waitForFunction(() => TCS.state.loaded && TCS.state.dim() === 1 && !TCS.portal.busy, null, { timeout: 8000 }).catch(() => {});
       await pg.waitForTimeout(800);
       const back = await pg.evaluate(() => ({ dim: TCS.state.dim(), wood: TCS.state.data.wood, bg: TCS.scene.scene.background.getHexString(), dress: !!TCS.scene.scene.getObjectByName('shadowDressing'), sh: TCS.state.slotInfo('guest', 3).wood }));
-      check('returning keeps both dimensions\' progress and the day world', back.dim === 1 && back.wood >= 4321 && back.sh >= 99 && back.bg !== '160b30' && !back.dress, back);
+      check('returning keeps both dimensions\' progress and the day world', back.dim === 1 && back.wood >= 4321 && back.sh >= 99 && back.bg !== 'b062e0' && !back.dress, back);
       // awards from frozen Dimension 1 boards (pure): huge = top 3 (wings + crown), just inside the top 50 = crown, small = nothing
       const aw = await pg.evaluate(() => {
         const LB = TCS.leaderboard, bots = LB.at(LB.seasonTick(), 1), row = (uid, v) => ({ id: 'u_' + uid, uid, name: uid, value: v });

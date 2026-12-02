@@ -214,7 +214,8 @@
     bus.on('owned', () => { revealKey = ''; techKey = ''; });
     bus.on('buy', () => { techKey = ''; });
     bus.on('buyTech', () => { techKey = ''; });
-    bus.on('load', () => { revealKey = ''; techKey = ''; dirtyAch = true; open('shop'); syncSettings(); });
+    let shopDim = 1;   // the Shadow Realm has its own upgrade names and icons: rebuild the shop when the dimension changes
+    bus.on('load', () => { const dm = S().dim(); if (dm !== shopDim){ shopDim = dm; buildShop(); } revealKey = ''; techKey = ''; dirtyAch = true; open('shop'); syncSettings(); });
     bus.on('rebirth', () => { revealKey = ''; techKey = ''; });
     bus.on('settings', () => syncSettings());
     bus.on('cosmeticUnlock', () => { if (panel === 'outfit') buildOutfit(); });
@@ -287,19 +288,19 @@
     D.UPGRADES.forEach((u, i) => {
       const c = el('button', 'card up-card locked', null, p);
       c.innerHTML = '<span class="c-icon" style="background:' + UP_TINT[i % UP_TINT.length] + '">' + upIcon(u.id) + '</span>' +
-        '<span class="c-main"><span class="c-name outlined outlined-sm">' + esc(u.name) + '</span>' +
+        '<span class="c-main"><span class="c-name outlined outlined-sm">' + esc(S().upName(u.id)) + '</span>' +
         '<span class="c-cost outlined outlined-sm"><i class="mini">' + ICONS.log + '</i><b></b></span></span>' +
         '<span class="c-lvl"><span class="lvl-txt outlined outlined-sm"></span><span class="lvl-bar"><i></i></span></span>' + typeBadge(u.type);
       c.addEventListener('click', () => { if (c._tipped){ c._tipped = false; return; } if (!S().buy(u.id)) denied(c); });
       attachTip(c, () => {
         const s = S(), out = u.value * (s.techMult ? s.techMult(u.id) * s.techMult(u.type) : 1);
-        return '<b>' + esc(u.name) + '</b><br>+' + U.fmt(out, { decimals: 1 }) + (u.type === 'click' ? ' PER CLICK' : ' PER SECOND') + ' EACH';
+        return '<b>' + esc(S().upName(u.id)) + '</b><br>+' + U.fmt(out, { decimals: 1 }) + (u.type === 'click' ? ' PER CLICK' : ' PER SECOND') + ' EACH';
       });
       cards[u.id] = { el: c, cost: c.querySelector('.c-cost b'), lvl: c.querySelector('.lvl-txt'), bar: c.querySelector('.lvl-bar i'), u };
     });
   }
   function techLabel(t){
-    return t.desc || (t.effect && (D.upgradeById[t.effect.target] ? D.upgradeById[t.effect.target].name : t.effect.target) + ' x' + t.effect.mult);
+    return t.desc || (t.effect && (D.upgradeById[t.effect.target] ? S().upName(t.effect.target) : t.effect.target) + ' x' + t.effect.mult);
   }
   function rebuildTech(list){
     const wrap = panels.techList;
@@ -407,7 +408,7 @@
     const s = S(), d = s.data;
     txt(rb.next, s.stage(d.speciesIndex + 1).name);
     txt(rb.acorns, U.fmt(d.acorns));
-    const need = D.UPGRADES.length - D.REBIRTH_ALLOWED_UNMAXED, have = Math.min(need, s.maxedCount());
+    const need = D.UPGRADES.length - s.allowedUnmaxed(), have = Math.min(need, s.maxedCount());
     txt(rb.progTxt, 'MAXED ' + have + '/' + need);
     const w = Math.round(have / need * 100) + '%'; if (rb.prog._w !== w){ rb.prog._w = w; rb.prog.style.width = w; }
     txt(rb.gain, '+' + U.fmt(Math.max(0, s.acornsOnRebirth())));

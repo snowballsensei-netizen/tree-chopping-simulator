@@ -5,7 +5,7 @@
    API (TCS.duel3d): start({me:{el, stage, cos}, op:{el, stage, cos}}), chop(side, n=1), fall(side), outro(winnerSide), stop(), active
      outro: the winner's camera pushes in, his lumberjack turns to the camera, raises the axe, hops + spins, confetti in his
      stage colours; the loser's view darkens and his lumberjack slumps (head + arms down).
-     side = 'me' | 'op'; cos = 'hat|face|boots' (ids, empty = none). stop() disposes every geometry/material/texture made here. */
+     side = 'me' | 'op'; cos = 'hat|face|boots[|back]' (ids, empty = none; only bots send a back slot). stop() disposes every geometry/material/texture made here. */
 (function(){
   const THREE = window.THREE, TCS = window.TCS, U = TCS.util, SC = TCS.scene;
   const D3 = TCS.duel3d = { active: false };
@@ -15,7 +15,7 @@
 
   function parseCos(cos){
     const p = String(cos || '').split('|'), byId = TCS.data.cosmeticById || {}, out = {};
-    ['hat', 'face', 'boots'].forEach((slot, k) => { const id = p[k]; if (id && byId[id] && byId[id].slot === slot) out[slot] = id; });
+    ['hat', 'face', 'boots', 'back'].forEach((slot, k) => { const id = p[k]; if (id && byId[id] && byId[id].slot === slot) out[slot] = id; });
     return out;
   }
   function build(o){
@@ -31,9 +31,9 @@
     lj.root.position.copy(LJ_POS); lj.root.scale.setScalar(1.35); scene.add(lj.root);
     SC.aimLumberAt(lj, pivot.position, NOTCH_Y);
     const cos = parseCos(o.cos), spin = [];
-    ['hat', 'face', 'boots'].forEach(slot => {
+    ['hat', 'face', 'boots', 'back'].forEach(slot => {
       if (!cos[slot] || !TCS.fx || !TCS.fx.makeCosmetic) return;
-      try { const m = TCS.fx.makeCosmetic(cos[slot]); if (m) lj.attach(slot, m, { pop: false }); } catch(e){ console.warn('duel cosmetic', e); }
+      try { const m = TCS.fx.makeCosmetic(cos[slot]); if (m) lj.attach(slot === 'back' ? 'body' : slot, m, { pop: false }); } catch(e){ console.warn('duel cosmetic', e); }
     });
     lj.root.traverse(x => { if (x.userData.fxSpin) spin.push(x); });
     const cam = new THREE.PerspectiveCamera(35, 1, 0.1, 80);

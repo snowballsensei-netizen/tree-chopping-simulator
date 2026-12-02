@@ -563,6 +563,34 @@ Fox|Zorro|Raposa|Renard|Fuchs|여우|キツネ
 Dragon|Dragón|Dragão|Dragon|Drache|드래곤|ドラゴン
 Phoenix|Fénix|Fênix|Phénix|Phönix|피닉스|フェニックス
 Griffin|Grifo|Grifo|Griffon|Greif|그리핀|グリフィン
+Moonlit Meadow|Prado lunar|Campo enluarado|Prairie au clair de lune|Mondscheinwiese|달빛 초원|月夜の草原
+Glowtide Lake|Lago Marea Brillante|Lago da Maré Brilhante|Lac des Marées Lumineuses|Leuchtflutsee|빛물결 호수|光潮の湖
+Amethyst Peaks|Picos de amatista|Picos de ametista|Pics d'améthyste|Amethystgipfel|자수정 봉우리|アメジストの峰
+Ember Hollow|Hondonada de brasas|Vale das brasas|Creux des braises|Glutsenke|불씨 골짜기|残り火の窪地
+Neon Blossom Garden|Jardín de flores de neón|Jardim de flores neon|Jardin des fleurs néon|Neonblütengarten|네온 꽃 정원|ネオンブロッサム庭園
+Frostfire Tundra|Tundra de fuego helado|Tundra de fogo gelado|Toundra de feu glacé|Frostfeuer-Tundra|서리불 툰드라|霜炎のツンドラ
+Void Caverns|Cavernas del vacío|Cavernas do vazio|Cavernes du néant|Leerenhöhlen|공허의 동굴|虚空の洞窟
+Eclipse Temple|Templo del eclipse|Templo do eclipse|Temple de l'éclipse|Finsternistempel|일식 신전|日食の神殿
+Void Whetstone|Piedra de afilar del vacío|Pedra de afiar do vazio|Pierre à aiguiser du néant|Leerenschleifstein|공허의 숫돌|虚空の砥石
+Shade Apprentice|Aprendiz sombra|Aprendiz sombra|Apprenti de l'ombre|Schattenlehrling|그림자 견습생|影の見習い
+Obsidian Axe|Hacha de obsidiana|Machado de obsidiana|Hache d'obsidienne|Obsidianaxt|흑요석 도끼|黒曜石の斧
+Twin Shadow Axe|Hacha sombría gemela|Machado sombrio duplo|Hache d'ombre jumelle|Doppelte Schattenaxt|쌍둥이 그림자 도끼|双影の斧
+Spectral Beaver|Castor espectral|Castor espectral|Castor spectral|Geisterbiber|유령 비버|幽霊ビーバー
+Soulfire Chainsaw|Motosierra de fuego del alma|Motosserra de fogo da alma|Tronçonneuse de feu d'âme|Seelenfeuer-Kettensäge|영혼불 전기톱|魂炎のチェーンソー
+Haunted Sawmill|Aserradero embrujado|Serraria assombrada|Scierie hantée|Spuk-Sägewerk|유령 제재소|呪われた製材所
+Wraith Crew|Cuadrilla espectral|Equipe espectral|Équipe de spectres|Geistertrupp|망령 작업반|亡霊の作業班
+Nightwater Flume|Canal de agua nocturna|Calha da água noturna|Canal d'eau nocturne|Nachtwasser-Rinne|밤물 수로|夜水の水路
+Eclipse Axe|Hacha del eclipse|Machado do eclipse|Hache de l'éclipse|Finsternisaxt|일식 도끼|日食の斧
+Phantom Lumberjack Army|Ejército de leñadores fantasma|Exército de lenhadores fantasmas|Armée de bûcherons fantômes|Phantom-Holzfällerarmee|유령 나무꾼 군단|ファントム木こり軍団
+Shadow Forge|Forja sombría|Forja sombria|Forge de l'ombre|Schattenschmiede|그림자 대장간|影の鍛冶場
+Dark Moon Satellite|Satélite de luna oscura|Satélite da lua escura|Satellite de la lune noire|Dunkelmond-Satellit|어둠의 달 위성|闇月の衛星
+Void Titan's Axe|Hacha del titán del vacío|Machado do titã do vazio|Hache du titan du néant|Axt des Leerentitanen|공허 거인의 도끼|虚空の巨人の斧
+Shadow Rift Portal|Portal de la grieta sombría|Portal da fenda sombria|Portail de la faille d'ombre|Schattenriss-Portal|그림자 균열 포털|影の裂け目ポータル
+Shadow Wisp|Fuego fatuo sombrío|Fogo-fátuo sombrio|Feu follet de l'ombre|Schattenirrlicht|그림자 도깨비불|影のウィスプ
+Void Cat|Gato del vacío|Gato do vazio|Chat du néant|Leerenkatze|공허 고양이|虚空の猫
+Moon Bat|Murciélago lunar|Morcego lunar|Chauve-souris lunaire|Mondfledermaus|달 박쥐|月コウモリ
+Void Wyrm|Sierpe del vacío|Serpe do vazio|Wyrm du néant|Leerenwurm|공허 비룡|虚空のワーム
+Eclipse Spirit|Espíritu del eclipse|Espírito do eclipse|Esprit de l'éclipse|Finsternisgeist|일식의 정령|日食の精霊
 Common|Común|Comum|Commun|Gewöhnlich|일반|ノーマル
 Rare|Raro|Raro|Rare|Selten|레어|レア
 Legendary|Legendario|Lendário|Légendaire|Legendär|전설|レジェンド

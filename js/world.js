@@ -10,7 +10,7 @@
   const PI = Math.PI;
 
   const NAMES = ['Oak Meadow', 'Birch Lake', 'Pine Mountains', 'Redwood Valley', 'Cherry Blossom Garden', 'Ice Spruce Tundra', 'Crystal Caverns', 'Golden Temple'];
-  const stageName = i => { try { const s = TCS.data.STAGES && TCS.data.STAGES[i]; if (s && s.name) return s.name; } catch(e){} return NAMES[i]; };
+  const stageName = i => { try { if (TCS.state && TCS.state.loaded && TCS.state.dim() === 2) return TCS.data.SHADOW_STAGES[i]; } catch(e){} try { const s = TCS.data.STAGES && TCS.data.STAGES[i]; if (s && s.name) return s.name; } catch(e){} return NAMES[i]; };
   const low = () => { try { return !!TCS.lowParticles || TCS.state.data.settings.graphics === 'low'; } catch(e){ return false; } };
 
   /* ---------- keep-out zones (upgrades3d layout + tree + lumberjack) ---------- */
@@ -370,64 +370,176 @@
     shadow: { color: 0xb98bff, size: 0.34, n: 120, fall: -0.22, sway: 0.8, shape: 'star', add: true }   // Shadow Realm fireflies
   };
 
-  /* ---------- Shadow Realm (Season 1, dimension 2): every stage at night ----------
-     Same stage layouts, re-lit: violet night sky + fog, moonlight, darkened ground, rising violet fireflies, and a dressing group
-     (big moon, star dome, glowing floating crystals) that is only in the scene while a Shadow Realm save is loaded. */
+  /* ---------- Shadow Realm (Season 1, dimension 2): each stage gets its own glowing night look ----------
+     Same stage layouts, re-lit per stage (SH below): a colourful twilight sky dome (dark top -> bright horizon, fog matches the
+     horizon), saturated ground, a light per-stage tint on the props, coloured fireflies, a moon (or an eclipse), a star dome,
+     floating crystals in the stage's colours, and one signature set piece per stage (glowing mushrooms, lily pads, amethyst
+     clusters, ember braziers, blossom lanterns, ice spikes, rune rings, golden obelisks). Only in the scene while a Shadow Realm save is loaded. */
   const isShadow = () => { try { return !!(TCS.state && TCS.state.loaded && TCS.state.dim && TCS.state.dim() === 2); } catch(e){ return false; } };
-  const mixHex = (a, b, k) => { const ca = new THREE.Color(a), cb = new THREE.Color(b); return '#' + ca.lerp(cb, k).getHexString(); };
-  function shadowEnv(env){
-    return { ground: [mixHex(env.ground[0], 0x2d2152, 0.96), mixHex(env.ground[1], 0x271b4a, 0.96)], sky: 0x160b30, fog: [26, 92],
-      hemi: [0x8a78ff, 0x1a1035, 0.55], sun: [0xb8a8ff, 0.7] };
+  // ground [a, b], top / horizon sky, hemi [sky, ground, intensity], sun [colour, intensity], tint (multiplies prop colours),
+  // fx (firefly colour), crys (crystal colours), moon colour, piece (signature set piece)
+  const SH = [
+    { ground: ['#6d4fd1', '#5f43bd'], top: 0x1d0b4a, hor: 0xb062e0, hemi: [0xd9c8ff, 0x4a2f8c, 1.15], sun: [0xf0e4ff, 1.5], tint: 0xc7b6ff, fx: 0xd6a6ff, crys: [0xb87bff, 0x7ef0ff, 0xff7ae0], moon: 0xf4ecff, piece: 'mushrooms' },
+    { ground: ['#1fa3a8', '#1a9096'], top: 0x061f4a, hor: 0x2fd0d8, hemi: [0xc0fbff, 0x1d5f7a, 1.15], sun: [0xd8fbff, 1.5], tint: 0x9fe9ff, fx: 0x7ff6ff, crys: [0x5fe3ff, 0x8a7bff, 0x7dffc8], moon: 0xe6fdff, piece: 'lilies' },
+    { ground: ['#7a4cd6', '#6a3fc0'], top: 0x170a45, hor: 0x8f6bff, hemi: [0xdcc8ff, 0x3d2680, 1.1], sun: [0xeadcff, 1.5], tint: 0xc2a8ff, fx: 0xc8a8ff, crys: [0x9b5cff, 0xd59bff, 0x6f7bff], moon: 0xf1eaff, piece: 'amethyst' },
+    { ground: ['#a8357c', '#93306d'], top: 0x2a0630, hor: 0xff6a6a, hemi: [0xffd0e6, 0x6a1f4a, 1.15], sun: [0xffd6c8, 1.55], tint: 0xffb0d0, fx: 0xff9a6a, crys: [0xff5fa8, 0xffa04f, 0xff7ae0], moon: 0xffe2d6, piece: 'braziers' },
+    { ground: ['#c94aa8', '#b43f96'], top: 0x330a52, hor: 0xff7ad0, hemi: [0xffd4f4, 0x6a2a6a, 1.2], sun: [0xffe6f6, 1.55], tint: 0xffc0ee, fx: 0xff9ce0, crys: [0xff7ae0, 0xffb3f0, 0x9b7bff], moon: 0xfff0fa, piece: 'lanterns' },
+    { ground: ['#4a86e0', '#3f78cc'], top: 0x0a1a52, hor: 0x5fb8ff, hemi: [0xdcefff, 0x2a4a8a, 1.2], sun: [0xeaf6ff, 1.6], tint: 0xb4d8ff, fx: 0xe6f8ff, crys: [0x9ff3ff, 0x6fa8ff, 0xc8b0ff], moon: 0xf0faff, piece: 'icespikes' },
+    { ground: ['#3d2fa0', '#33278c'], top: 0x08042a, hor: 0x5a3fd0, hemi: [0xc8c0ff, 0x241a60, 1.15], sun: [0xd8d0ff, 1.45], tint: 0xa898ff, fx: 0x7dffb0, crys: [0x7ef0ff, 0x7dffb0, 0xb87bff], moon: 0xe8e4ff, piece: 'runes' },
+    { ground: ['#7b52c8', '#6a46b0'], top: 0x1e0838, hor: 0xffa64f, hemi: [0xffe6c8, 0x4a2a6a, 1.2], sun: [0xffe8c0, 1.65], tint: 0xffd8b0, fx: 0xffd36a, crys: [0xffd23f, 0xb87bff, 0xffa64f], moon: 0x1a0d2e, piece: 'obelisks', eclipse: true }
+  ];
+  function shadowEnv(i){
+    const s = SH[i];
+    return { ground: s.ground, sky: s.hor, fog: [34, 110], hemi: s.hemi, sun: s.sun };
   }
+  const glow = c => new THREE.MeshBasicMaterial({ color: c });
+  const dressings = {};
   let dressing = null;
-  function makeDressing(){
-    const g = new THREE.Group(); g.name = 'shadowDressing';
-    // moon: glowing disc + soft halo, far behind the tree (never fogged)
-    const moon = new THREE.Mesh(new THREE.SphereGeometry(7, 32, 24), new THREE.MeshBasicMaterial({ color: 0xf1eaff, fog: false }));
-    moon.position.set(28, 34, -85); g.add(moon);
+  function makeDressing(i){
+    const s = SH[i], g = new THREE.Group(); g.name = 'shadowDressing';
+    g.userData.spin = []; g.userData.bob = [];
+    // sky dome: vertical gradient top -> horizon (fog colour), drawn behind everything
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(140, 32, 16), new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, fog: false,
+      uniforms: { top: { value: new THREE.Color(s.top) }, hor: { value: new THREE.Color(s.hor) } },
+      vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform vec3 top; uniform vec3 hor; varying vec3 vP; void main(){ float h = clamp(normalize(vP).y, 0.0, 1.0); gl_FragColor = vec4(mix(hor, top, pow(h, 0.55)), 1.0); }'
+    }));
+    sky.renderOrder = -10; sky.raycast = () => {}; g.add(sky);
+    // moon (or, at the Eclipse Temple, a dark disc with a golden corona) + soft halo
+    const moon = new THREE.Mesh(new THREE.SphereGeometry(7, 32, 24), new THREE.MeshBasicMaterial({ color: s.moon, fog: false }));
+    moon.position.set(28, 36, -85); g.add(moon);
     const hc = document.createElement('canvas'); hc.width = hc.height = 128;
-    const hx = hc.getContext('2d'), gr = hx.createRadialGradient(64, 64, 8, 64, 64, 64);
-    gr.addColorStop(0, 'rgba(210,190,255,0.85)'); gr.addColorStop(0.35, 'rgba(160,120,255,0.35)'); gr.addColorStop(1, 'rgba(120,80,255,0)');
+    const hx = hc.getContext('2d'), gr = hx.createRadialGradient(64, 64, 8, 64, 64, 64), hcol = new THREE.Color(s.eclipse ? 0xffc04f : s.crys[0]);
+    const rgba = a => 'rgba(' + Math.round(hcol.r * 255) + ',' + Math.round(hcol.g * 255) + ',' + Math.round(hcol.b * 255) + ',' + a + ')';
+    gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(s.eclipse ? 0.42 : 0.3, rgba(s.eclipse ? 0.95 : 0.45)); gr.addColorStop(1, rgba(0));
     hx.fillStyle = gr; hx.fillRect(0, 0, 128, 128);
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(hc), transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
-    halo.scale.set(46, 46, 1); halo.position.copy(moon.position); g.add(halo);
+    halo.scale.set(s.eclipse ? 40 : 46, s.eclipse ? 40 : 46, 1); halo.position.copy(moon.position).add(new THREE.Vector3(0, 0, -2)); g.add(halo);
+    if (s.eclipse) halo.renderOrder = -5;
     // star dome
     const n = 420, pos = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++){
-      const a = Math.random() * PI * 2, e = 0.12 + Math.random() * 1.2, r = 110;
-      pos[i * 3] = Math.cos(a) * Math.cos(e) * r; pos[i * 3 + 1] = Math.sin(e) * r * 0.8 + 6; pos[i * 3 + 2] = Math.sin(a) * Math.cos(e) * r;
+    for (let k = 0; k < n; k++){
+      const a = Math.random() * PI * 2, e = 0.25 + Math.random() * 1.2, r = 110;
+      pos[k * 3] = Math.cos(a) * Math.cos(e) * r; pos[k * 3 + 1] = Math.sin(e) * r * 0.8 + 6; pos[k * 3 + 2] = Math.sin(a) * Math.cos(e) * r;
     }
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.9 })));
-    // glowing crystals floating around the clearing
-    const cols = [0x9b5cff, 0x7ef0ff, 0xff7ae0];
-    g.userData.crystals = [];
-    for (let i = 0; i < 14; i++){
-      const a = i / 14 * PI * 2 + Math.random() * 0.3, rr = 11 + Math.random() * 9, c = cols[i % 3];
-      const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.45 + Math.random() * 0.5, 0), new THREE.MeshBasicMaterial({ color: c }));
+    // floating crystals in the stage colours
+    for (let k = 0; k < 14; k++){
+      const a = k / 14 * PI * 2 + Math.random() * 0.3, rr = 11 + Math.random() * 9;
+      const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.45 + Math.random() * 0.5, 0), glow(s.crys[k % 3]));
       m.scale.y = 1.7; m.position.set(Math.cos(a) * rr, 2.2 + Math.random() * 3, Math.sin(a) * rr);
       m.userData.base = m.position.y; m.userData.ph = Math.random() * 6;
-      g.add(m); g.userData.crystals.push(m);
+      g.add(m); g.userData.bob.push(m); g.userData.spin.push(m);
     }
+    piece(s, g);
     return g;
   }
-  function setDressing(on){
-    if (on && !dressing) dressing = makeDressing();
-    if (dressing){ if (on && !dressing.parent) SC.scene.add(dressing); else if (!on && dressing.parent) SC.scene.remove(dressing); }
+  // places n set pieces on free ground (seeded per stage so they never move), between radius r0 and r1
+  function spots(n, r0, r1, rad, sd){
+    seed = sd; const out = [];
+    for (let k = 0, tries = 0; k < n && tries < 600; tries++){
+      const a = R(0, PI * 2), r = R(r0, r1), x = Math.cos(a) * r, z = Math.sin(a) * r * 0.85;
+      if (!clear(x, z, rad) || out.some(p => Math.hypot(p[0] - x, p[1] - z) < rad * 2.2)) continue;
+      out.push([x, z, a]); k++;
+    }
+    return out;
   }
-  // night tint on a stage's baked materials (cached stages are shared by both dimensions, so it is set on every swap)
-  const NIGHT = new THREE.Color(0x6e60c8);
-  function tintStage(root, dark){
+  const toonGlow = (c, k) => U.toon(c, { emissive: c, emissiveIntensity: k == null ? 0.6 : k });
+  function piece(s, g){
+    const add = (geom, mat, x, y, z, o) => { const m = new THREE.Mesh(geom, mat); m.position.set(x, y, z); if (o && o.rot) m.rotation.set(o.rot[0], o.rot[1], o.rot[2]); if (o && o.scale) m.scale.set(o.scale[0], o.scale[1], o.scale[2]); m.raycast = () => {}; g.add(m); return m; };
+    const c = s.crys;
+    if (s.piece === 'mushrooms'){
+      spots(16, 5.5, 17, 0.7, 901).forEach(([x, z], k) => {
+        const h = R(0.35, 0.9), col = c[k % 3];
+        add(new THREE.CylinderGeometry(0.09 * h * 2, 0.12 * h * 2, h, 8), toonGlow(0xe8dcff, 0.25), x, h / 2, z);
+        add(new THREE.SphereGeometry(0.42 * h * 1.6, 14, 8, 0, PI * 2, 0, PI / 2), toonGlow(col, 0.75), x, h, z);
+      });
+    } else if (s.piece === 'lilies'){
+      spots(18, 5, 17, 0.6, 902).forEach(([x, z], k) => {
+        add(new THREE.CylinderGeometry(R(0.45, 0.75), R(0.45, 0.75), 0.05, 14, 1, false, 0.3, PI * 1.85), toonGlow(0x2fd6a8, 0.35), x, 0.04, z, { rot: [0, R(0, 6), 0] });
+        const b = add(new THREE.SphereGeometry(0.16, 10, 8), glow(c[k % 3]), x + 0.1, 0.18, z);
+        g.userData.bob.push(Object.assign(b, { userData: { base: 0.18, ph: k, amp: 0.05 } }));
+      });
+    } else if (s.piece === 'amethyst'){
+      spots(9, 6, 17, 1.1, 903).forEach(([x, z]) => {
+        for (let q = 0; q < 4; q++){
+          const h = R(0.9, 2.1);
+          add(new THREE.CylinderGeometry(0, 0.28 * h * 0.6, h, 6), toonGlow(c[q % 3], 0.55), x + R(-0.4, 0.4), h / 2 - 0.05, z + R(-0.4, 0.4), { rot: [R(-0.35, 0.35), 0, R(-0.35, 0.35)] });
+        }
+      });
+    } else if (s.piece === 'braziers'){
+      spots(8, 6, 16, 0.8, 904).forEach(([x, z], k) => {
+        add(new THREE.CylinderGeometry(0.12, 0.18, 1.2, 8), U.toon(0x3a1f3a), x, 0.6, z);
+        add(new THREE.CylinderGeometry(0.42, 0.22, 0.32, 10), U.toon(0x5a2f50), x, 1.3, z);
+        const f = add(new THREE.ConeGeometry(0.3, 0.8, 8), glow(k % 2 ? 0xff7a3f : 0xff4fa8), x, 1.82, z);
+        g.userData.flame = (g.userData.flame || []).concat(f);
+      });
+    } else if (s.piece === 'lanterns'){
+      spots(12, 5.5, 16, 0.6, 905).forEach(([x, z], k) => {
+        const h = R(1.8, 2.8);
+        add(new THREE.CylinderGeometry(0.04, 0.05, h, 6), U.toon(0x5e2a5a), x, h / 2, z);
+        const l = add(new THREE.SphereGeometry(0.32, 14, 10), glow(c[k % 3]), x, h + 0.2, z, { scale: [1, 1.2, 1] });
+        g.userData.bob.push(Object.assign(l, { userData: { base: h + 0.2, ph: k, amp: 0.08 } }));
+      });
+    } else if (s.piece === 'icespikes'){
+      spots(14, 5.5, 17, 0.7, 906).forEach(([x, z], k) => {
+        const h = R(1.0, 2.6);
+        add(new THREE.ConeGeometry(0.32 * Math.sqrt(h), h, 5), toonGlow(c[k % 3], 0.5), x, h / 2, z, { rot: [R(-0.2, 0.2), R(0, 6), R(-0.2, 0.2)] });
+      });
+    } else if (s.piece === 'runes'){
+      spots(6, 7, 17, 1.2, 907).forEach(([x, z], k) => {
+        const ring = add(new THREE.TorusGeometry(0.9, 0.07, 8, 32), glow(c[k % 3]), x, 1.6, z, { rot: [PI / 2, 0, 0] });
+        const ring2 = add(new THREE.TorusGeometry(0.6, 0.05, 8, 24), glow(c[(k + 1) % 3]), x, 1.6, z);
+        add(new THREE.OctahedronGeometry(0.28, 0), glow(0xffffff), x, 1.6, z);
+        ring.userData.base = 1.6; ring2.userData.base = 1.6; g.userData.spin.push(ring, ring2);
+      });
+    } else if (s.piece === 'obelisks'){
+      spots(6, 7, 17, 1.0, 908).forEach(([x, z], k) => {
+        add(new THREE.BoxGeometry(0.7, 3.2, 0.7), U.toon(0x3a2560), x, 1.6, z);
+        add(new THREE.ConeGeometry(0.5, 0.7, 4), toonGlow(0xffd23f, 0.6), x, 3.55, z, { rot: [0, PI / 4, 0] });
+        add(new THREE.BoxGeometry(0.74, 0.12, 0.74), toonGlow(0xffb020, 0.5), x, 2.6, z);
+        add(new THREE.BoxGeometry(0.74, 0.12, 0.74), toonGlow(0xb87bff, 0.6), x, 0.9, z);
+      });
+    }
+  }
+  function setDressing(on, i){
+    const want = on ? (dressings[i] || (dressings[i] = makeDressing(i))) : null;
+    if (dressing && dressing !== want && dressing.parent) SC.scene.remove(dressing);
+    dressing = want;
+    if (want && !want.parent) SC.scene.add(want);
+  }
+  // per-stage recolour of a stage's baked materials (cached stages are shared by both dimensions, so it is set on every swap):
+  // hues are remapped into the stage's glowing palette (greens -> crys[1], wood / reds -> deep violet, blues -> crys[0],
+  // pinks / purples -> crys[2]), saturation boosted; near-greys pick up a light wash of the stage colour
+  const _c1 = new THREE.Color(), _h1 = {}, _h2 = {};
+  const hueOf = c => { _c1.setHex(c).getHSL(_h2); return _h2.h; };
+  function shadeFor(s){
+    const hg = hueOf(s.crys[1]), hb = hueOf(s.crys[0]), hp = hueOf(s.crys[2]), ht = hueOf(s.tint);
+    return col => {
+      col.getHSL(_h1); const h = _h1.h, sat = _h1.s, l = _h1.l;
+      if (sat < 0.12) return col.setHSL(ht, 0.35, Math.min(0.85, l * 0.95 + 0.04));
+      if (h > 0.17 && h < 0.45) return col.setHSL(hg, Math.max(0.55, sat), Math.min(0.62, Math.max(0.34, l * 1.05 + 0.06)));   // greens
+      if (h < 0.17 || h > 0.95) return col.setHSL(l > 0.6 ? hp : 0.76, Math.max(0.5, sat * 0.9), Math.min(0.66, l * 0.95 + 0.04));   // wood, red, yellow
+      if (h < 0.72) return col.setHSL(hb, Math.max(0.55, sat), Math.min(0.7, Math.max(0.36, l + 0.05)));   // blues
+      return col.setHSL(hp, Math.max(0.6, sat), Math.min(0.7, Math.max(0.3, l + 0.04)));                 // purples, pinks
+    };
+  }
+  function tintStage(root, i){
+    const f = i == null ? null : shadeFor(SH[i]);
     root.traverse(o => {
       const m = o.isMesh && !o.userData.isOutline && o.material; if (!m || !m.color) return;
       if (!m.userData.dayColor) m.userData.dayColor = m.color.clone();
-      m.color.copy(m.userData.dayColor); if (dark) m.color.multiply(NIGHT);
+      m.color.copy(m.userData.dayColor); if (f) f(m.color);
     });
   }
   function updateDressing(dt){
     if (!dressing || !dressing.parent) return;
-    const t = performance.now() / 1000;
-    dressing.userData.crystals.forEach(m => { m.position.y = m.userData.base + Math.sin(t * 0.8 + m.userData.ph) * 0.35; m.rotation.y += dt * 0.6; });
+    const t = performance.now() / 1000, u = dressing.userData;
+    u.bob.forEach(m => { m.position.y = m.userData.base + Math.sin(t * 0.8 + m.userData.ph) * (m.userData.amp || 0.35); });
+    u.spin.forEach((m, k) => { if (m.geometry.type === 'TorusGeometry'){ m.rotation.z += dt * (k % 2 ? -0.9 : 0.6); m.rotation.y += dt * 0.3; } else m.rotation.y += dt * 0.6; });
+    (u.flame || []).forEach((f, k) => { const s = 1 + Math.sin(t * 9 + k * 2) * 0.12; f.scale.set(1 / s, s, 1 / s); });
   }
   const texCache = {};
   function ptex(shape){
@@ -554,9 +666,10 @@
     current = cache[i] || (cache[i] = buildStage(i));
     SC.scene.add(current.root);
     const dark = isShadow();
-    applyEnv(dark ? shadowEnv(STAGES[i].env) : STAGES[i].env);
+    applyEnv(dark ? shadowEnv(i) : STAGES[i].env);
+    if (dark) FX.shadow.color = SH[i].fx;
     makeParticles(dark ? 'shadow' : STAGES[i].fx);
-    setDressing(dark); shownShadow = dark; tintStage(current.root, dark);
+    setDressing(dark, i); shownShadow = dark; tintStage(current.root, dark ? i : null);
     stage = i; popT = 0; current.uni.value = 0;
   }
   let fading = null;

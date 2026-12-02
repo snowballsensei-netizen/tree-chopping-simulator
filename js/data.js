@@ -126,6 +126,14 @@
     { id: 'phoenix', name: 'Phoenix', rarity: 'Mythic',  chance: 0.005, mult: 5,  per: 1.5,  color: '#ff4fd8' },
     { id: 'griffin', name: 'Griffin', rarity: 'Secret',  chance: 0.001, mult: 8,  per: 2,    color: '#ffd23f', secret: true }   // hidden from the egg panel until hatched
   ];
+  // Shadow Realm eggs hatch their own pets (same odds and boosts; a Shadow Realm save only ever has these)
+  const SHADOW_PETS = [
+    { id: 'wisp',     name: 'Shadow Wisp',    rarity: 'Common',    chance: 0.694, mult: 1.2, per: 0.1,  color: '#9ff3ff' },
+    { id: 'voidcat',  name: 'Void Cat',       rarity: 'Rare',      chance: 0.25, mult: 1.5, per: 0.25, color: '#c07cff' },
+    { id: 'moonbat',  name: 'Moon Bat',       rarity: 'Legendary', chance: 0.05, mult: 2.5, per: 0.5,  color: '#ff7ae0' },
+    { id: 'voidwyrm', name: 'Void Wyrm',      rarity: 'Mythic',    chance: 0.005, mult: 5,  per: 1.5,  color: '#7ef0ff' },
+    { id: 'eclipse',  name: 'Eclipse Spirit', rarity: 'Secret',    chance: 0.001, mult: 8,  per: 2,    color: '#ffd23f', secret: true }
+  ];
 
   /* Cosmetics. unlock = achievement id. slot: hat | face | boots */
   const COSMETICS = {
@@ -213,9 +221,18 @@
   // Shadow Realm trees: dark bark, glowing leaves (one pair per stage species)
   const SHADOW_LEAVES = [[0x8a5cff, 0x6a3fe0], [0x5fe3ff, 0x3cb6e0], [0x6b5cff, 0x4a3fd6], [0xff4fa8, 0xd93c8c], [0xff7ae0, 0xe05cc4], [0x9ff3ff, 0x6fd7f0], [0x7ef0ff, 0xff8ff3], [0xffd23f, 0xffb020]];
 
+  // Shadow Realm upgrades: same stats and ids (saves unchanged), own names, and upgrades3d.js recolours their models violet / cyan / magenta
+  const SHADOW_UPGRADES = {
+    whetstone: 'Void Whetstone', rookie: 'Shade Apprentice', steelAxe: 'Obsidian Axe', doubleBit: 'Twin Shadow Axe', beaver: 'Spectral Beaver',
+    chainsaw: 'Soulfire Chainsaw', sawmill: 'Haunted Sawmill', crew: 'Wraith Crew', flume: 'Nightwater Flume', thunderAxe: 'Eclipse Axe',
+    robots: 'Phantom Lumberjack Army', megafactory: 'Shadow Forge', satellite: 'Dark Moon Satellite', giantAxe: "Void Titan's Axe", portal: 'Shadow Rift Portal'
+  };
+  // Shadow Realm stage names (same stage order as STAGES)
+  const SHADOW_STAGES = ['Moonlit Meadow', 'Glowtide Lake', 'Amethyst Peaks', 'Ember Hollow', 'Neon Blossom Garden', 'Frostfire Tundra', 'Void Caverns', 'Eclipse Temple'];
+
   TCS.data = {
-    SEASON_AT, SEASON_REAL, SHADOW_LEAVES,
-    UPGRADES, TECH, SPECIES, SPECIES_TIER_MULT, STAGES, ECON, PERKS, PETS, EGG_COST: 12, PET_MAX: 5, COSMETICS, ACHIEVEMENTS: ACH,
+    SEASON_AT, SEASON_REAL, SHADOW_LEAVES, SHADOW_UPGRADES, SHADOW_STAGES,
+    UPGRADES, TECH, SPECIES, SPECIES_TIER_MULT, STAGES, ECON, PERKS, PETS, SHADOW_PETS, EGG_COST: 12, PET_MAX: 5, COSMETICS, ACHIEVEMENTS: ACH,
     upgradeById: Object.fromEntries(UPGRADES.map(u => [u.id, u])),
     techById: Object.fromEntries(TECH.map(t => [t.id, t])),
     perkById: Object.fromEntries(PERKS.map(p => [p.id, p])),
@@ -223,7 +240,9 @@
     cosmeticById: Object.fromEntries([].concat(COSMETICS.hat, COSMETICS.face, COSMETICS.boots, COSMETICS.back).map(c => [c.id, c])),
     // tunables
     PRICE_GROWTH: 1.2,
-    REBIRTH_ALLOWED_UNMAXED: 8,   // move to the next stage when at most this many upgrades are not maxed
+    REBIRTH_ALLOWED_UNMAXED: 8,
+    SHADOW_COST: 0.45,            // Shadow Realm: every upgrade / tech costs 45% of the Dimension 1 price
+    SHADOW_EXTRA_UNMAXED: 2,      // ... and rebirth allows 2 more upgrades not maxed   // move to the next stage when at most this many upgrades are not maxed
     STAGE_HARDNESS: 3.0,            // stage n costs x species mult x STAGE_HARDNESS^n (so later stages take longer)
     STAGE_TAPER_FROM: 2,          // after this many stages, each further stage only costs x STAGE_TAPER more (eases late rebirths)
     STAGE_TAPER: 1.6,
