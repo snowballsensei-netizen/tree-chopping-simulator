@@ -125,6 +125,12 @@
       return { name: (S.dim() === 2 ? D.SHADOW_STAGES[i % D.STAGES.length] : st.name) + (tier ? ' ' + roman(tier + 1) : ''), species: st.species, index: i, tier };
     },
     // upgrade display name: the Shadow Realm renames some (D.SHADOW_UPGRADES)
+    // achievement name + description; "own" achievements name the upgrade, so the Shadow Realm shows its own upgrade names
+    achText(a){
+      if (!a || a.stat.indexOf('own:') !== 0 || S.dim() !== 2) return { name: a && a.name, desc: a && a.desc };
+      const id = a.stat.slice(4), n = S.upName(id);
+      return { name: n + (a.n > 1 ? ' x' + a.n : ''), desc: 'Own ' + a.n + ' ' + n };
+    },
     upName(id){ const u = D.upgradeById[id]; return (S.dim() === 2 && D.SHADOW_UPGRADES[id]) || (u && u.name) || id; },
     maxLevel(id){ return D.upgradeById[id].max; },
     isMaxed(id){ return (S.data.owned[id] || 0) >= D.upgradeById[id].max; },

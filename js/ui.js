@@ -362,7 +362,8 @@
         const s = S(); const have = s.data.achievements[a.id];
         if (achInfo._id === a.id && achInfo.style.display !== 'none'){ achInfo.style.display = 'none'; return; }
         achInfo._id = a.id; achInfo.style.display = '';
-        achInfo.innerHTML = '<b>' + esc(a.name) + '</b><br>' + esc(a.desc) + (have ? ' ✔' : ' (' + U.fmt(Math.min(s.statValue(a.stat), a.n)) + '/' + U.fmt(a.n) + ')') +
+        const at = s.achText(a);
+        achInfo.innerHTML = '<b>' + esc(at.name) + '</b><br>' + esc(at.desc) + (have ? ' ✔' : ' (' + U.fmt(Math.min(s.statValue(a.stat), a.n)) + '/' + U.fmt(a.n) + ')') +
           (a.cosmetic && D.cosmeticById[a.cosmetic] ? '<br>REWARD: ' + esc(D.cosmeticById[a.cosmetic].name) : '');
       });
       achCells[a.id] = c;
@@ -608,7 +609,7 @@
       setTimeout(() => { t.classList.add('out'); setTimeout(() => { t.remove(); toastLive--; pumpToasts(); }, 360); }, hold);
     }
   }
-  function toastAch(a){ if (a) toast('<b>' + esc(a.name) + '</b><br><small>' + esc(a.desc) + '</small>'); }
+  function toastAch(a){ if (!a) return; const at = S().achText(a); toast('<b>' + esc(at.name) + '</b><br><small>' + esc(at.desc) + '</small>'); }
   // welcome-back screen: shows what the crew made while the player was away; wood is added on COLLECT
   function offlineCard(){
     const s = S(); const p = s && s.data && s.data.pendingOffline;
