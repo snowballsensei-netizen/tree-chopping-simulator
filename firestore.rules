@@ -279,6 +279,30 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // autoclicker strikes and bans (js/anticheat.js): {strikes, until (ms, 0 = none), perm, reason, by, at}.
+    // The owner can only add the next strike (1-3 warnings, 4 = 24 h ban, 5 = forever); only the admin can lower or clear one.
+    match /bans/{uid} {
+      function N() { return request.resource.data; }
+      function okDoc() {
+        return N().keys().hasOnly(['strikes', 'until', 'perm', 'reason', 'by', 'at'])
+          && N().keys().hasAll(['strikes', 'until', 'perm', 'reason', 'by', 'at'])
+          && N().strikes is int && N().strikes >= 0 && N().strikes <= 5 && N().until is int && N().until >= 0
+          && N().perm is bool && N().reason is string && N().reason.size() <= 300 && N().at == request.time;
+      }
+      function prev() { return resource == null ? 0 : resource.data.strikes; }
+      function prevUntil() { return resource == null ? 0 : resource.data.until; }
+      function okStep() {
+        return N().by == 'auto' && N().strikes == prev() + 1
+          && (N().strikes <= 3 ? (N().perm == false && N().until == prevUntil())
+            : N().strikes == 4 ? (N().perm == false && N().until > request.time.toMillis() + 82800000 && N().until < request.time.toMillis() + 90000000)
+            : (N().perm == true && N().until == prevUntil()));
+      }
+      allow get: if isOwner(uid) || isShiv();
+      allow list: if isShiv();
+      allow create, update: if okDoc() && ((isOwner(uid) && okStep()) || (isShiv() && N().by == request.auth.uid));
+      allow delete: if isShiv();
+    }
+
     // global announcement: anyone reads, only the admin (Shiv) posts {text 1-140 chars, at = server time, by = own uid}
     match /meta/announcement {
       allow read: if true;

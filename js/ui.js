@@ -449,6 +449,13 @@
           '<div class="adm-kind"><button data-v="logs" class="on">LOGS</button><button data-v="acorns">ACORNS</button><button data-v="rebirths">REBIRTHS</button></div></div>' +
         '<div class="set-btns"><button class="btn b-give">GIVE</button><button class="btn red b-take">TAKE</button></div>' +
         '<div class="adm-msg outlined outlined-sm"></div>' +
+        '<div class="sec-title outlined">BAN</div>' +
+        '<input class="ban-reason" type="text" maxlength="300" placeholder="REASON (THE PLAYER SEES THIS)">' +
+        '<div class="adm-row ban-len"><input class="ban-num" type="text" inputmode="numeric" value="24" aria-label="Ban length">' +
+          '<div class="adm-kind ban-unit"><button data-v="60000">MINUTES</button><button data-v="3600000" class="on">HOURS</button><button data-v="86400000">DAYS</button></div></div>' +
+        '<label class="ban-ac"><input type="checkbox" class="ban-auto"> FOR AUTOCLICKING (NEXT TIME = BANNED FOREVER)</label>' +
+        '<div class="set-btns"><button class="btn red b-ban">BAN</button><button class="btn red b-banperm">BAN FOREVER</button><button class="btn b-unban">UNBAN</button></div>' +
+        '<div class="ban-msg outlined outlined-sm"></div>' +
         '<div class="sec-title outlined">ANNOUNCE</div>' +
         '<textarea class="ann-text" maxlength="140" spellcheck="true" placeholder="MESSAGE FOR EVERYONE (140 MAX)"></textarea>' +
         '<div class="set-btns"><button class="btn b-announce">SEND TO EVERYONE</button></div>' +
@@ -507,6 +514,30 @@
       st.annMsg.textContent = 'SENDING...';
       TCS.announce.post(t).then(ok => { st.annMsg.textContent = ok ? 'SENT TO EVERYONE' : 'FAILED'; if (ok) st.annText.value = ''; });
     });
+    // bans (bans.js): applies to the picked player's whole account
+    st.banReason = p.querySelector('.ban-reason'); st.banMsg = p.querySelector('.ban-msg');
+    st.banReason.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') st.banReason.blur(); });
+    st.banNum = p.querySelector('.ban-num'); st.banUnit = 3600000; st.banAuto = p.querySelector('.ban-auto');
+    st.banNum.addEventListener('keydown', e => e.stopPropagation());
+    const unitSeg = p.querySelector('.ban-unit');
+    unitSeg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.banUnit = +b.dataset.v; unitSeg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
+    const banDo = kind => {
+      if (!S().isAdmin() || !TCS.ac) return;
+      const opt = st.admTarget.selectedOptions[0], key = (st.admTarget.value || '').split('|')[0];
+      if (!key){ st.banMsg.textContent = 'PICK A PLAYER'; return; }
+      const who = opt ? opt.textContent.split(' - ')[0] : key;
+      const n = parseFloat(st.banNum.value), unit = st.banUnit === 60000 ? 'MIN' : st.banUnit === 3600000 ? 'H' : 'D';
+      if (kind === 'ban' && !(n > 0)){ st.banMsg.textContent = 'ENTER HOW LONG'; return; }
+      const reason = st.banReason.value.trim() || (st.banAuto.checked ? TCS.ac.REASON : '');
+      if (kind !== 'clear' && !reason){ st.banMsg.textContent = 'ENTER A REASON'; return; }
+      st.banMsg.textContent = '...';
+      TCS.ac.adminSet(key, kind, reason, n * st.banUnit, { autoclick: st.banAuto.checked }).then(ok => {
+        st.banMsg.textContent = !ok ? 'FAILED' : kind === 'clear' ? 'UNBANNED ' + who : kind === 'perm' ? 'BANNED ' + who + ' FOREVER' : 'BANNED ' + who + ' FOR ' + n + unit;
+      });
+    };
+    p.querySelector('.b-ban').addEventListener('click', () => banDo('ban'));
+    p.querySelector('.b-banperm').addEventListener('click', () => banDo('perm'));
+    p.querySelector('.b-unban').addEventListener('click', () => banDo('clear'));
     p.querySelector('.b-give').addEventListener('click', () => adminDo(1));
     p.querySelector('.b-take').addEventListener('click', () => adminDo(-1));
     p.querySelector('.b-switch').addEventListener('click', () => {

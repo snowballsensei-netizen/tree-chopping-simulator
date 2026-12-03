@@ -179,6 +179,8 @@
     const user = TCS.accounts.current;
     const U = TCS.util;
     const CL = TCS.cloud && TCS.cloud.active ? TCS.cloud : null;
+    // a banned account (bans.js) sees the ban screen instead of its profiles
+    if (TCS.ac && TCS.ac.banned()){ TCS.ac.renderBan(panel, () => { click(); A_logout(); }, () => { if (screen === 'profiles') renderProfiles(); }); return; }
     // cloud mode: tiny cloud / offline icon next to the name (nothing in local mode)
     const ico = CL ? `<span class="cloud-ico${CL.online ? '' : ' off'}" title="${CL.online ? 'Cloud save' : 'Offline'}"><svg viewBox="0 0 24 16" width="22" height="15" aria-hidden="true"><path d="M6 15h12a4.5 4.5 0 0 0 .6-9 6 6 0 0 0-11.5 1.6A3.7 3.7 0 0 0 6 15z" fill="#fff" stroke="#1b1b1b" stroke-width="2" stroke-linejoin="round"/><path class="slash" d="M4 1l16 14" stroke="#1b1b1b" stroke-width="2.4" stroke-linecap="round"/></svg></span>` : '';
     let html = `<div class="menu-head"><h2 class="outlined">${esc(user)}${ico}</h2>
@@ -316,6 +318,7 @@
         // pull the newest cloud copy of this slot first (falls back to the local cache when offline)
         return CL.pullSlot(slot).finally(() => { TCS.menu._pulled = true; try { TCS.menu.startGame(username, slot); } finally { TCS.menu._pulled = false; } });
       }
+      if (TCS.ac && TCS.ac.banned()){ TCS.menu.open('profiles'); return; }   // banned: the ban screen, never the game
       // Play on a profile resumes the dimension it was last played in (its Shadow Realm save = slot + 3)
       if (slot < 3 && TCS.state.seasonOpen() && TCS.store.get('tcs_dim_' + String(username).toLowerCase() + '_' + slot) === '2' && TCS.state.slotInfo(username, slot + 3)) slot += 3;
       TCS.accounts.current = username;
