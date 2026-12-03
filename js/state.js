@@ -49,6 +49,10 @@
     // v1 -> v2: upgrades now have max levels. Clamp owned, keep acorns/achievements/cosmetics.
     D.UPGRADES.forEach(u => { d.owned[u.id] = Math.max(0, Math.min(u.max, Math.floor(d.owned[u.id] || 0))); });
     for (const id in d.tech) if (!D.techById[id]) delete d.tech[id];
+    // Early Bird (start each stage with wood) was removed: rebirths start at 0 logs. Refund the acorns spent on it.
+    const eb = Math.max(0, Math.min(3, Math.floor(d.perks.earlyBird || 0)));
+    if (eb){ const back = [6, 25, 70].slice(0, eb).reduce((x, y) => x + y, 0); d.acorns = (d.acorns || 0) + back; }
+    delete d.perks.earlyBird;
     if (!(d.speciesIndex >= 0)) d.speciesIndex = 0;
     d.species = d.speciesIndex;
     d.version = D.SAVE_VERSION;
@@ -112,7 +116,7 @@
     perSecondBase(){
       let v = 0;
       D.UPGRADES.forEach(u => { if (u.type !== 'click') v += S.upgradeOutput(u.id); });
-      return v;
+      return v * (1 + 0.25 * S.perk('lumberYard'));
     },
     perSecond(){ return S.perSecondBase() * S.multiplier(); },
 
@@ -269,8 +273,6 @@
       d.tech = {};
       d.frenzy = { meter: 0, timeLeft: 0 }; d.burst = { timeLeft: 0, mult: 1 };
       d.speciesIndex++; d.species = d.speciesIndex; d.stats.rebirths++;
-      const eb = S.perk('earlyBird');
-      if (eb) S.addWood(D.perkById.earlyBird.values[eb - 1] * S.costMult());
       bus.emit('rebirth', { acorns: gain, species: S.species() });
       bus.emit('owned', d.owned);
       S.checkAchievements();
@@ -452,8 +454,6 @@
       d.tech = {}; d.frenzy = { meter: 0, timeLeft: 0 }; d.burst = { timeLeft: 0, mult: 1 };
       d.speciesIndex = si; d.species = si; d.stats.rebirths = Math.max(0, (d.stats.rebirths || 0) + n);
       if (d === S.data && S.loaded){
-        const eb = S.perk('earlyBird');
-        if (eb && n > 0) S.addWood(D.perkById.earlyBird.values[eb - 1] * S.costMult());
         bus.emit('rebirth', { acorns: gain, species: S.species(), admin: true });   // stage swap, cinematic, music, upload
         bus.emit('owned', d.owned); S.checkAchievements();
       }

@@ -109,7 +109,7 @@
   /* Acorn perks. cost(level) = costs[level]; maxLevel = costs.length. */
   const PERKS = [
     { id: 'strongArms',   name: 'Strong Arms',    desc: 'Click x2 per level',              costs: [4, 10, 25, 50, 100, 200, 400, 800, 1600, 3200, 6400, 12800] },
-    { id: 'earlyBird',    name: 'Early Bird',     desc: 'Start stages with some wood',     costs: [6, 25, 70], values: [1e3, 1e5, 1e7] },
+    { id: 'lumberYard',   name: 'Lumber Yard',    desc: 'Workers +25% logs per level',     costs: [6, 25, 70] },
     { id: 'luckySquirrel',name: 'Lucky Squirrel', desc: 'Squirrel +25% more often',        costs: [4, 10, 25, 60] },
     { id: 'autoSwing',    name: 'Auto-Swing',     desc: 'Auto chop once per second',       costs: [10] },
     { id: 'unionContract',name: 'Union Contract', desc: 'Workers -10% cost',               costs: [6, 18, 50] },

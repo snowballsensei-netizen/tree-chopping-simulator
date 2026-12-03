@@ -568,8 +568,8 @@ Shadow {s}|{s} sombrío|{s} sombrio|{s} de l'ombre|Schatten-{s}|그림자 {s}|�
 // ---- perks
 Strong Arms|Brazos fuertes|Braços fortes|Bras costauds|Starke Arme|튼튼한 팔|力持ち
 Click x{} per level|Clic x{} por nivel|Clique x{} por nível|Clic x{} par niveau|Klick x{} pro Stufe|레벨마다 클릭 x{}|レベルごとにクリック x{}
-Early Bird|Madrugador|Madrugador|Lève-tôt|Frühaufsteher|일찍 일어난 새|早起き
-Start stages with some wood|Empieza etapas con madera|Comece fases com madeira|Commence avec du bois|Starte Stufen mit Holz|스테이지를 나무와 함께 시작|木材を持ってスタート
+Lumber Yard|Aserradero|Serraria|Scierie|Holzlager|목재소|木材置き場
+Workers +25% logs per level|Trabajadores +25% troncos por nivel|Trabalhadores +25% troncos por nível|Ouvriers +25% de bûches par niveau|Arbeiter +25% Holz pro Stufe|일꾼 레벨당 통나무 +25%|作業員 レベルごとに丸太+25%
 Lucky Squirrel|Ardilla suertuda|Esquilo da sorte|Écureuil chanceux|Glückshörnchen|행운의 다람쥐|ラッキーリス
 Squirrel {} more often|Ardilla {} más seguido|Esquilo {} mais vezes|Écureuil {} plus souvent|Hörnchen {} öfter|다람쥐 {} 더 자주|リスが{}よく出る
 Auto-Swing|Auto-golpe|Golpe automático|Coup auto|Auto-Schlag|자동 휘두르기|オートスイング

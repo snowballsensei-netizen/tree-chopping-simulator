@@ -91,7 +91,7 @@
   function txt(e, v){ if (e._t !== v){ e._t = v; e.textContent = v; } }
   function cls(e, c, on){ on = !!on; if (e['_c' + c] !== on){ e['_c' + c] = on; e.classList.toggle(c, on); } }
 
-  const PERK_EMOJI = { strongArms:'\u{1F4AA}', earlyBird:'\u{1F426}', luckySquirrel:'\u{1F43F}\uFE0F', autoSwing:'\u{1F501}',
+  const PERK_EMOJI = { strongArms:'\u{1F4AA}', lumberYard:'\u{1F69B}', luckySquirrel:'\u{1F43F}\uFE0F', autoSwing:'\u{1F501}',
     unionContract:'\u{1F4DC}', longerFrenzy:'\u{1F525}', nightShift:'\u{1F319}', seedBank:'\u{1F3E6}' };
 
   /* ---------- detail tips: hover (mouse) or long-press (touch) ---------- */
