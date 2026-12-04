@@ -112,11 +112,13 @@
   }
   MM.cpsFor = cpsFor;
   const AFK_CAP = 1.6;   // eased chops/s an AFK bot can never exceed on average (slowest slow bot: 4/1.5 = 2.67)
-  // per-match plan: cps (nominal eased rate), max (taps in any 1 s), want(t) = target cumulative chops t s after GO
-  function plan(bot, streak, seed){
-    const r = rng(seed >>> 0), style = bot.style || 'streak';
+  // per-match plan: cps (nominal eased rate), max (taps in any 1 s), want(t) = target cumulative chops t s after GO.
+  // band (ranked): the bot's taps/s before EASE, from its Elo (rankedBand); replaces the style / streak rate.
+  function plan(bot, streak, seed, band){
+    const r = rng(seed >>> 0), style = band != null ? 'streak' : (bot.style || 'streak');
     let cps;
-    if (style === 'insane') cps = bot.rate + (r() * 2 - 1) * 2;   // ~75 taps/s, no EASE
+    if (band != null) cps = Math.max(1, band + (r() * 2 - 1) * 1.5) / EASE;
+    else if (style === 'insane') cps = bot.rate + (r() * 2 - 1) * 2;   // ~75 taps/s, no EASE
     else if (style === 'fast') cps = (bot.rate + (r() * 2 - 1) * 1.5) / EASE;
     else if (style === 'slow') cps = clamp(bot.rate + (r() * 2 - 1) * 0.5, 4, 9) / EASE;
     else if (style === 'afk') cps = bot.rate / EASE;
@@ -171,6 +173,68 @@
   MM.stakes = stakes;
   const streakTxt = s => s > 0 ? 'W' + s : s < 0 ? 'L' + (-s) : '—';
 
+  /* ---------- ranked ----------
+     Elo starts at 400 (data.mm.elo, per profile; peak, rw / rl = ranked record). Opponents are rated near you (±70).
+     Win +5..+20 / lose −5..−20: more for beating a stronger bot, less for losing to one. Ranked pays Elo only (no logs);
+     a win still counts as a duel win (leaderboard, quests). Bot speed by Elo (taps/s before EASE, like the streak bands):
+     <600: 10-18 · 600-800: 18-30 · 800+: 30-48, still rising above 1100 (cap 60).
+     Opponents under 600 are mostly the matchmaking bots (random handles) with a few leaderboard names; from 600 most are
+     leaderboard players and many wear the Shadow crown (from 800 some also have the Shadow Champion Wings). */
+  const ELO0 = 400, ELO_MIN = 100;
+  function rk(){
+    const m = rec();
+    if (!(typeof m.elo === 'number' && isFinite(m.elo))) m.elo = ELO0;
+    if (!(typeof m.peak === 'number' && isFinite(m.peak))) m.peak = m.elo;
+    ['rw', 'rl'].forEach(k => { if (!(typeof m[k] === 'number' && isFinite(m[k]))) m[k] = 0; });
+    if (m.mode !== 'ranked') m.mode = 'casual';
+    return m;
+  }
+  function rankedBand(e){
+    if (e < 600) return clamp(10 + 8 * (e - 400) / 200, 7, 18);
+    if (e < 800) return 18 + 12 * (e - 600) / 200;
+    return Math.min(60, 30 + 18 * (e - 800) / 300);
+  }
+  // Elo change for me vs opp: win +5..+20, loss −5..−20
+  function eloDelta(me, opp, won){
+    const d = opp - me;
+    return won ? clamp(Math.round(12.5 + d / 16), 5, 20) : -clamp(Math.round(12.5 - d / 16), 5, 20);
+  }
+  function rankedOpponent(myElo, r){
+    r = r || Math.random;
+    const e = Math.max(250, Math.round(myElo + (r() * 2 - 1) * 70));
+    const LB = TCS.leaderboard, lbShare = e < 600 ? 0.1 : clamp(0.55 + (e - 600) / 1000, 0.55, 0.85);
+    let bot;
+    const lbPool = LB && LB.bots ? LB.bots.filter(b => LB.isBot(b.name)) : [];
+    if (lbPool.length && r() < lbShare){
+      const cos = SLOTS.map(s => ((D.COSMETICS && D.COSMETICS[s]) || []).filter(c => !c.special).map(c => c.id));
+      const b = lbPool[Math.floor(r() * lbPool.length)];
+      bot = { name: b.name, stage: Math.floor(r() * 8), cos: SLOTS.map((s, k) => cos[k].length && r() < 0.6 ? cos[k][Math.floor(r() * cos[k].length)] : '').join('|'), lb: true };
+    } else {
+      const b = BOTS[Math.floor(r() * BOTS.length)];
+      bot = { name: b.name, stage: b.stage, cos: b.cos.split('|').slice(0, 3).join('|') };   // their own looks, minus any wings
+    }
+    if (e >= 600){
+      const p = bot.cos.split('|');
+      if (r() < clamp(0.5 + (e - 600) / 800, 0.5, 0.85)) p[0] = 'founder';
+      if (e >= 800 && p[0] === 'founder' && r() < 0.25) p[3] = 'shadowwings';
+      bot.cos = p.join('|');
+    }
+    return Object.assign(bot, { elo: e, skill: r() * 2 - 1, style: 'streak' });
+  }
+  MM.ranked = { ELO0, band: rankedBand, delta: eloDelta, opponent: rankedOpponent, record: () => rk(),
+    setMode: mode => { const m = rk(); m.mode = mode === 'ranked' ? 'ranked' : 'casual'; S().save(); if (card && MM.state === 'searching') showCard(); return m.mode; } };
+  function applyRanked(won, R){
+    const s = S(), d = s.data, m = rk();
+    const delta = won ? R.win : R.loss;
+    m.elo = Math.max(ELO_MIN, m.elo + delta); m.peak = Math.max(m.peak, m.elo);
+    if (won){ m.rw++; d.duelWins = (d.duelWins || 0) + 1; } else m.rl++;
+    m.live = null;
+    s.save();
+    bus.emit('duelResult', { id: 'mm', won, kind: 'elo', amount: delta, bot: true, ranked: true });
+    if (TCS.cloud && TCS.cloud.flush) try { TCS.cloud.flush(); } catch(e){}
+    return delta;
+  }
+
   function applyResult(won, loseCap){
     const s = S(), d = s.data, m = rec();
     let amount;
@@ -194,7 +258,10 @@
   bus.on('load', () => {
     const s = S(); if (!s.loaded) return;
     const m = rec();
-    if (m.live && typeof m.live === 'object'){
+    if (m.live && typeof m.live === 'object' && m.live.ranked){
+      const dl = applyRanked(false, m.live.ranked);
+      setTimeout(() => toast('Left a ranked match: counted as a loss <b>' + dl + '</b> Elo'), 1200);
+    } else if (m.live && typeof m.live === 'object'){
       const amt = applyResult(false, m.live.lose);
       setTimeout(() => toast('Left a match: counted as a loss <b>−' + U.fmt(amt) + '</b> logs'), 1200);
     } else if (m.live) m.live = null;
@@ -235,14 +302,31 @@
   function showCard(){
     const L = layer(); if (!L) return;
     if (!card){ card = document.createElement('div'); card.id = 'mm-card'; card.className = 'card-panel'; card.addEventListener('pointerdown', e => e.stopPropagation()); L.appendChild(card); }
-    const m = rec(), st = MM.stakes_;
-    card.classList.remove('found');
+    const m = rk(), st = MM.stakes_, ranked = m.mode === 'ranked';
+    const time = card.querySelector('.mm-time'), t0 = time ? time.textContent : '0:00';
+    card.classList.remove('found'); card.classList.toggle('ranked', ranked);
     card.innerHTML = '<div class="mm-top"><i class="mm-spin"></i><span class="mm-t outlined outlined-sm">Searching for opponent…</span>' +
-      '<span class="mm-time outlined outlined-sm">0:00</span><button class="mm-x" title="Cancel (Esc)">×</button></div>' +
-      '<div class="mm-stakes outlined outlined-sm">Win <b class="gain">+' + U.fmt(st.win) + '</b> · Lose <b class="loss">−' + U.fmt(st.lose) + '</b></div>' +
-      '<div class="mm-rec outlined outlined-sm">Record ' + m.wins + '–' + m.losses + ' · Streak ' + streakTxt(m.streak) + '</div>';
+      '<span class="mm-time outlined outlined-sm">' + t0 + '</span><button class="mm-x" title="Cancel (Esc)">×</button></div>' +
+      '<div class="mm-mode"><button data-m="casual" class="' + (ranked ? '' : 'on') + '">CASUAL</button><button data-m="ranked" class="' + (ranked ? 'on' : '') + '">RANKED</button></div>' +
+      (ranked
+        ? '<div class="mm-stakes outlined outlined-sm">Elo <b class="mm-elo">' + m.elo + '</b> · Win <b class="gain">+5–20</b> · Lose <b class="loss">−5–20</b></div>' +
+          '<div class="mm-rec outlined outlined-sm">Ranked ' + m.rw + '–' + m.rl + ' · Peak ' + m.peak + '</div>'
+        : '<div class="mm-stakes outlined outlined-sm">Win <b class="gain">+' + U.fmt(st.win) + '</b> · Lose <b class="loss">−' + U.fmt(st.lose) + '</b></div>' +
+          '<div class="mm-rec outlined outlined-sm">Record ' + m.wins + '–' + m.losses + ' · Streak ' + streakTxt(m.streak) + '</div>');
     card.querySelector('.mm-x').addEventListener('click', e => { e.stopPropagation(); MM.cancel(); });
+    card.querySelector('.mm-mode').addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button'); if (!b || MM.state !== 'searching') return; sfx('click'); MM.ranked.setMode(b.dataset.m); });
   }
+  // ranked card styles (kept here while ranked is being tested)
+  (function(){
+    const st = document.createElement('style');
+    st.textContent = '#mm-card .mm-mode{display:flex;gap:0;margin:3px 0 1px;border:3px solid #1b1b1b;border-radius:10px;overflow:hidden}' +
+      '#mm-card .mm-mode button{font:inherit;font-size:15px;padding:2px 12px;border:none;background:#fff;color:#1b1b1b;cursor:pointer}' +
+      '#mm-card .mm-mode button+button{border-left:3px solid #1b1b1b}' +
+      '#mm-card .mm-mode button.on{background:#ffc83a}' +
+      '#mm-card .mm-elo{color:#ffe25a}' +
+      '#mm-card .mm-opelo{color:#ffe25a;font-size:.85em;margin-left:4px}';
+    document.head.appendChild(st);
+  })();
   function hideCard(){ if (card){ card.remove(); card = null; } clearInterval(tick); tick = null; }
 
   /* ---------- queue ---------- */
@@ -259,7 +343,7 @@
   };
   MM.cancel = function(){
     if (MM.state !== 'searching' && MM.state !== 'found') return false;
-    clearTimeout(searchT); clearTimeout(foundT); MM.state = 'idle'; MM.stakes_ = null; hideCard(); sfx('click');
+    clearTimeout(searchT); clearTimeout(foundT); MM.state = 'idle'; MM.stakes_ = null; MM.ranked_ = null; hideCard(); sfx('click');
     return true;
   };
   MM.toggle = () => (MM.state === 'idle' ? MM.find() : MM.cancel());
@@ -267,11 +351,17 @@
     if (MM.state !== 'searching') return;
     if (!MM.available()){ MM.cancel(); return; }
     clearInterval(tick); tick = null;
-    const bot = MM._test.bot != null ? BOTS[MM._test.bot] : BOTS[Math.floor(Math.random() * BOTS.length)];
+    const m = rk(), ranked = m.mode === 'ranked';
+    const bot = ranked ? (MM._test.rankedBot || rankedOpponent(m.elo))
+      : MM._test.bot != null ? BOTS[MM._test.bot] : BOTS[Math.floor(Math.random() * BOTS.length)];
     MM.state = 'found'; MM.opponent = bot;
+    MM.ranked_ = ranked ? { opp: bot.elo, win: eloDelta(m.elo, bot.elo, true), loss: eloDelta(m.elo, bot.elo, false) } : null;
     if (card){
       card.classList.add('found');
-      card.querySelector('.mm-top').innerHTML = '<span class="mm-t outlined outlined-sm">Match found!</span><span class="mm-vs outlined outlined-sm">vs <b>' + esc(bot.name) + '</b></span>';
+      const mode = card.querySelector('.mm-mode'); if (mode) mode.remove();
+      card.querySelector('.mm-top').innerHTML = '<span class="mm-t outlined outlined-sm">Match found!</span><span class="mm-vs outlined outlined-sm">vs <b>' + esc(bot.name) + '</b>' +
+        (ranked ? '<span class="mm-opelo">' + bot.elo + '</span>' : '') + '</span>';
+      if (ranked){ const sk = card.querySelector('.mm-stakes'); if (sk) sk.innerHTML = 'Win <b class="gain">+' + MM.ranked_.win + '</b> · Lose <b class="loss">' + MM.ranked_.loss + '</b> Elo'; }
     }
     sfx('toast');
     foundT = setTimeout(() => start(bot), 1300);
@@ -282,15 +372,17 @@
     if (MM.state !== 'found') return;
     hideCard();
     if (!MM.available()){ MM.state = 'idle'; return; }
-    const m = rec(), st = MM.stakes_ || stakes();
-    const P = plan(bot, m.streak, Math.floor(Math.random() * 4294967296)), cps = P.cps;
+    const m = rk(), st = MM.stakes_ || stakes(), R = MM.ranked_;
+    const P = plan(bot, m.streak, Math.floor(Math.random() * 4294967296), R ? rankedBand(bot.elo) : null), cps = P.cps;
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     m.live = { id, bot: bot.name, at: Date.now(), lose: st.lose };   // closing the tab from here on = a loss next load
+    if (R) m.live.ranked = R;
     S().save();
     const now = performance.now();
-    const L = MM.live = { id, bot, cps, stakes: st, mine: 0, opp: 0, goAt: now + CD, introAge: 0, done: false, paid: false,
+    const L = MM.live = { id, bot, cps, stakes: st, ranked: R, mine: 0, opp: 0, goAt: now + CD, introAge: 0, done: false, paid: false,
       meName: (() => { const u = (S().profile && S().profile.username) || ''; return u && !/^guest$/i.test(u) ? u : 'You'; })(),
-      opName: bot.name, wagerHtml: '+' + U.fmt(st.win) + ' / −' + U.fmt(st.lose) + ' <i class="dc-ic">' + ((TCS.ui && TCS.ui.ICONS && TCS.ui.ICONS.log) || '') + '</i>',
+      opName: bot.name, wagerHtml: R ? 'RANKED +' + R.win + ' / ' + R.loss + ' ELO'
+        : '+' + U.fmt(st.win) + ' / −' + U.fmt(st.lose) + ' <i class="dc-ic">' + ((TCS.ui && TCS.ui.ICONS && TCS.ui.ICONS.log) || '') + '</i>',
       me: TCS.duelView.look(), op: { stage: bot.stage, cos: bot.cos },
       // rhythm from plan(): cps*t + burst wave + wobble (AFK: tapping windows), never above P.max taps/s
       plan: P, recent: [],
@@ -326,6 +418,13 @@
     L.paid = true; clearInterval(L.timer);
     const m = rec();
     if (!m.live || m.live.id !== L.id) return;   // already settled (exactly once)
+    if (L.ranked){
+      const dl = applyRanked(won, L.ranked), elo = rk().elo;
+      L.result = { won, amount: dl, elo };
+      const line = (dl > 0 ? '+' : '') + dl + ' Elo (' + elo + ')';
+      TCS.duelView.result({ won, line, msg: (won ? 'You won ' : 'You lost ') + line });
+      return;
+    }
     const amt = applyResult(won, L.stakes.lose);
     L.result = { won, amount: amt };
     const line = (won ? '+' : '−') + U.fmt(amt) + ' logs';
@@ -333,7 +432,7 @@
   }
   function closed(L){
     clearInterval(L.timer);
-    if (MM.live === L){ MM.live = null; MM.state = 'idle'; MM.stakes_ = null; }
+    if (MM.live === L){ MM.live = null; MM.state = 'idle'; MM.stakes_ = null; MM.ranked_ = null; }
   }
   bus.on('unload', () => { MM.cancel(); if (MM.live && TCS.duelView.L === MM.live) TCS.duelView.close(); });   // marker stays: loss next load
   bus.on('menuOpen', () => MM.cancel());
