@@ -44,14 +44,11 @@ const ok = (n, v, x) => { v ? pass++ : fail++; console.log((v ? 'PASS ' : 'FAIL 
   const panel = async (fn, arg) => { await shiv.evaluate(() => TCS.ui.open('settings')); await shiv.waitForTimeout(500); return shiv.evaluate(fn, arg); };
   const banVia = (o) => panel(async o => {
     const p = document.querySelector('.admin-box'); if (!p || p.hidden) return 'no admin box';
-    const s = p.querySelector('.adm-search'); s.value = o.user; s.dispatchEvent(new Event('change'));
-    const sel = p.querySelector('.adm-target'); let opt = null;
-    for (let i = 0; i < 40 && !(opt = [...sel.options].find(x => x.value.startsWith(o.uid + '|'))); i++) await new Promise(r => setTimeout(r, 250));
-    if (!opt) return 'not listed'; sel.value = opt.value;
+    p.querySelector('.ban-user').value = o.user;   // typed username, not the GIVE list (which starts on ME)
     p.querySelector('.ban-reason').value = o.reason; p.querySelector('.ban-num').value = o.n;
     p.querySelector('.ban-unit [data-v="' + o.unit + '"]').click(); p.querySelector('.ban-auto').checked = o.auto;
     p.querySelector('.ban-msg').textContent = ''; p.querySelector(o.btn).click();
-    for (let i = 0; i < 40 && !/BANNED|FAILED|PICK|ENTER/.test(p.querySelector('.ban-msg').textContent); i++) await new Promise(r => setTimeout(r, 250));
+    for (let i = 0; i < 40 && !/BANNED|FAILED|TYPE|ENTER|NO PLAYER|YOURSELF/.test(p.querySelector('.ban-msg').textContent); i++) await new Promise(r => setTimeout(r, 250));
     return p.querySelector('.ban-msg').textContent;
   }, o);
   let m = await banVia({ user, uid, reason: 'Using an autoclicker. Autoclickers are not allowed in Tree Chopping Simulator.', n: '24', unit: '3600000', auto: true, btn: '.b-ban' });
@@ -74,6 +71,15 @@ const ok = (n, v, x) => { v ? pass++ : fail++; console.log((v ? 'PASS ' : 'FAIL 
   ok('ban forever', /FOREVER/.test(m) && /forever/i.test(scr) && scr.includes('Cheating.'), scr.split('\n').join(' / '));
   m = await banVia({ user, uid, reason: '', n: '2', unit: '3600000', auto: false, btn: '.b-ban' });
   ok('reason required', /ENTER A REASON/.test(m), m);
+  await banVia({ user, uid, reason: 'x', n: '1', unit: '60000', auto: false, btn: '.b-unban' });
+  m = await banVia({ user: 'shiv', uid: '', reason: 'test', n: '1', unit: '60000', auto: false, btn: '.b-ban' });
+  ok("can't ban yourself", /YOURSELF/.test(m) && await shiv.evaluate(() => !TCS.ac.banned() && TCS.state.loaded), m);
+  m = await banVia({ user: 'nobody_here_x', uid: '', reason: 'test', n: '1', unit: '60000', auto: false, btn: '.b-ban' });
+  ok('unknown username', /NO PLAYER NAMED NOBODY_HERE_X/.test(m), m);
+  m = await banVia({ user: user.toUpperCase(), uid, reason: 'Caps test.', n: '5', unit: '60000', auto: false, btn: '.b-ban' });
+  ok('username is not case sensitive', /BANNED .* FOR 5MIN/.test(m), m);
+  await shiv.evaluate(() => { const u = document.querySelector('.ban-user'); u.scrollIntoView({ block: 'center' }); });
+  await shiv.waitForTimeout(300); await shiv.screenshot({ path: path.join(ROOT, 'shots', 'bans-admin.png') });
   await banVia({ user, uid, reason: 'x', n: '1', unit: '60000', auto: false, btn: '.b-unban' });
   ok('no page errors', errs.length === 0, errs.slice(0, 3));
   console.log(pass + '/' + (pass + fail) + ' passed');

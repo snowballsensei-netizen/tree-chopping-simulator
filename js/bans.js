@@ -5,7 +5,7 @@
    Record {strikes, until (ms, 0 = none), perm, reason, by, at}: cloud accounts in Firestore bans/{uid} (rules only let the
    owner add the next strike; the admin can set or clear anything), cached in localStorage tcs_ac_<key>;
    local accounts / guests in localStorage only. A banned account sees the ban screen (menu.js) instead of its profiles.
-   API: TCS.ac = { banned(), record(), renderBan(panel, onLogout, onEnd), adminSet(key, kind, reason, ms, {autoclick}), addStrike(), REASON } */
+   API: TCS.ac = { banned(), record(), renderBan(panel, onLogout, onEnd), adminSet(key, kind, reason, ms, {autoclick}), findUser(name), addStrike(), REASON } */
 (function(){
   const TCS = window.TCS, bus = TCS.bus, store = TCS.store;
   const BAN_MS = 24 * 3600 * 1000;
@@ -175,5 +175,20 @@
     keep('l_' + String(target).toLowerCase(), r); enforce(); return true;
   }
 
-  TCS.ac = { banned: () => banned(), record: () => load(), renderBan, adminSet, addStrike, REASON };
+  // admin: look a player up by username -> { key (uid in cloud mode, username locally), username, self } or null
+  async function findUser(name){
+    const lu = String(name || '').trim().toLowerCase(); if (!lu) return null;
+    const c = CL();
+    if (c){
+      if (!db) return null;
+      const s = await F.getDoc(F.doc(db, 'usernames', lu));
+      if (!s.exists()) return null;
+      const d = s.data();
+      return { key: d.uid, username: d.username || lu, self: d.uid === c.uid };
+    }
+    const a = TCS.accounts && TCS.accounts.find(lu);
+    return a ? { key: a.username, username: a.username, self: String(TCS.accounts.current || '').toLowerCase() === lu } : null;
+  }
+
+  TCS.ac = { banned: () => banned(), record: () => load(), renderBan, adminSet, findUser, addStrike, REASON };
 })();

@@ -115,7 +115,7 @@
 .ban-len .ban-num{flex:0 1 80px;min-width:0}
 .ban-ac{display:flex;align-items:center;gap:6px;font-size:14px;margin:2px 0;cursor:pointer}
 .ban-ac input{width:18px;height:18px;margin:0}
-.adm-search,.adm-target,.adm-amt,.ban-reason,.ban-num{width:100%;border:3px solid var(--ink);border-radius:10px;padding:6px 8px;font-family:var(--font);font-size:16px;background:#fff;color:var(--ink);user-select:text;-webkit-user-select:text}
+.adm-search,.adm-target,.adm-amt,.ban-user,.ban-reason,.ban-num{width:100%;border:3px solid var(--ink);border-radius:10px;padding:6px 8px;font-family:var(--font);font-size:16px;background:#fff;color:var(--ink);user-select:text;-webkit-user-select:text}
 .set-btns{display:flex;gap:8px}
 .set-btns .btn{flex:1 1 0;font-size:19px;padding:6px 6px;min-width:0}
 .btn.red{background:#ff5a4f}

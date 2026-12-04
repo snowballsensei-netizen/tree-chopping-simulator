@@ -450,6 +450,7 @@
         '<div class="set-btns"><button class="btn b-give">GIVE</button><button class="btn red b-take">TAKE</button></div>' +
         '<div class="adm-msg outlined outlined-sm"></div>' +
         '<div class="sec-title outlined">BAN</div>' +
+        '<input class="ban-user" type="text" maxlength="20" placeholder="USERNAME TO BAN" autocomplete="off" spellcheck="false">' +
         '<input class="ban-reason" type="text" maxlength="300" placeholder="REASON (THE PLAYER SEES THIS)">' +
         '<div class="adm-row ban-len"><input class="ban-num" type="text" inputmode="numeric" value="24" aria-label="Ban length">' +
           '<div class="adm-kind ban-unit"><button data-v="60000">MINUTES</button><button data-v="3600000" class="on">HOURS</button><button data-v="86400000">DAYS</button></div></div>' +
@@ -521,19 +522,27 @@
     st.banNum.addEventListener('keydown', e => e.stopPropagation());
     const unitSeg = p.querySelector('.ban-unit');
     unitSeg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.banUnit = +b.dataset.v; unitSeg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
-    const banDo = kind => {
-      if (!S().isAdmin() || !TCS.ac) return;
-      const opt = st.admTarget.selectedOptions[0], key = (st.admTarget.value || '').split('|')[0];
-      if (!key){ st.banMsg.textContent = 'PICK A PLAYER'; return; }
-      const who = opt ? opt.textContent.split(' - ')[0] : key;
+    // the player is typed by username here (not the GIVE list above, which starts on ME)
+    st.banUser = p.querySelector('.ban-user');
+    st.banUser.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') st.banUser.blur(); });
+    let banBusy = false;
+    const banDo = async kind => {
+      if (!S().isAdmin() || !TCS.ac || banBusy) return;
+      const name = st.banUser.value.trim();
+      if (!name){ st.banMsg.textContent = 'TYPE THEIR USERNAME'; return; }
       const n = parseFloat(st.banNum.value), unit = st.banUnit === 60000 ? 'MIN' : st.banUnit === 3600000 ? 'H' : 'D';
       if (kind === 'ban' && !(n > 0)){ st.banMsg.textContent = 'ENTER HOW LONG'; return; }
       const reason = st.banReason.value.trim() || (st.banAuto.checked ? TCS.ac.REASON : '');
       if (kind !== 'clear' && !reason){ st.banMsg.textContent = 'ENTER A REASON'; return; }
-      st.banMsg.textContent = '...';
-      TCS.ac.adminSet(key, kind, reason, n * st.banUnit, { autoclick: st.banAuto.checked }).then(ok => {
+      banBusy = true; st.banMsg.textContent = '...';
+      try {
+        const u = await TCS.ac.findUser(name).catch(() => null);
+        if (!u){ st.banMsg.textContent = 'NO PLAYER NAMED ' + name.toUpperCase(); return; }
+        if (u.self && kind !== 'clear'){ st.banMsg.textContent = "YOU CAN'T BAN YOURSELF"; return; }
+        const who = String(u.username).toUpperCase();
+        const ok = await TCS.ac.adminSet(u.key, kind, reason, n * st.banUnit, { autoclick: st.banAuto.checked });
         st.banMsg.textContent = !ok ? 'FAILED' : kind === 'clear' ? 'UNBANNED ' + who : kind === 'perm' ? 'BANNED ' + who + ' FOREVER' : 'BANNED ' + who + ' FOR ' + n + unit;
-      });
+      } finally { banBusy = false; }
     };
     p.querySelector('.b-ban').addEventListener('click', () => banDo('ban'));
     p.querySelector('.b-banperm').addEventListener('click', () => banDo('perm'));
