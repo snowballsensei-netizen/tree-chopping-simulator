@@ -144,6 +144,12 @@
       }
     });
   })();
+  // solucky: a leaderboard player whose username is also a real account (the owner plays it), so it is NOT a bot name
+  // (isBot is false: it can be signed up and friended like anyone). Its board row is the bot's; a real solucky entry is hidden.
+  const SOLUCKY = 'solucky';
+  (function(){ const i = NAMES.names.indexOf('cosmicchurro_'); if (i >= 0){ NAMES.names[i] = SOLUCKY; NAMES.kinds[i] = 'normal'; } })();
+  // display names some board players use ("GG_" + their username); the board shows them with a faint @username
+  const BOT_DISPLAY = {}; ['solucky', 'green_pirate', 'dustyknight6', 'SuperRocket', 'parker2008'].forEach(n => { BOT_DISPLAY[n.toLowerCase()] = 'GG_' + n; });
   function makeNames(){ return NAMES.names; }
 
   /* ---------- bot model ----------
@@ -308,6 +314,13 @@
   const LB = TCS.leaderboard = { STATS, TICK_MS, TOP, bots: BOTS, shadowBots: SBOTS, at, tick: nowTick, SEASON_AT, seasonOpen, seasonTick, _botStats: botStats, _hoursAt: hoursAt, _rebirthsOf: rebirthsOf, _log10LogsAt: log10LogsAt, _acornsAt: acornsAt, EPOCH, ELITE_N, ELITE_H, makeHandles, kinds: NAMES.kinds, REAL_TAKEN };
   // every bot name (lower-case), so nobody can sign up as one and friend requests to them look normal
   const BOT_NAMES = {}; BOTS.forEach(b => { BOT_NAMES[b.name.toLowerCase()] = b.name; });
+  BOT_NAMES['gg_shanksdagoat'] = 'GG_ShanksDaGOAT';   // the rivals (see merge): nobody can sign up as them
+  BOT_NAMES['gg_밴먹음'] = 'GG_밴먹음';
+  delete BOT_NAMES[SOLUCKY];   // a real account (see SOLUCKY)
+  // the rivals aren't in BOTS (no generated stats): online hours and duel style come from these stand-ins (friends.js botStyle)
+  const STAND_IN = { 'gg_shanksdagoat': { i: 4242, join: 0, skill: 0.95 }, 'gg_밴먹음': { i: 4343, join: 0, skill: 0.75 } };
+  LB._standIn = n => STAND_IN[String(n || '').toLowerCase()] || null;
+  LB.botDisplay = name => BOT_DISPLAY[String(name || '').toLowerCase()] || null;
   LB.isBot = name => Object.prototype.hasOwnProperty.call(BOT_NAMES, String(name || '').trim().toLowerCase());
   LB.botName = name => BOT_NAMES[String(name || '').trim().toLowerCase()] || null;
   // online = inside today's play session (the window where hoursAt advances), once the bot has joined
@@ -316,7 +329,7 @@
     const low = String(name || '').trim().toLowerCase();
     if (LB._onlineTest && Object.prototype.hasOwnProperty.call(LB._onlineTest, low)) return !!LB._onlineTest[low];
     const n = BOT_NAMES[low]; if (!n) return false;
-    const b = BOTS.find(x => x.name === n);
+    const b = BOTS.find(x => x.name === n) || LB._standIn(n);
     const t = ((now == null ? Date.now() : now) - EPOCH) / 3600000, dayAbs = Math.floor(t / DAY_H);
     if (dayAbs - b.join < 0) return false;
     const start = 8 + 15 * h01(b.i * 7919, dayAbs), len = 1 + 3 * h01(b.i * 104729 + 3, dayAbs), x = t - dayAbs * DAY_H;
@@ -465,20 +478,121 @@
     }
     return (realCache[key] && realCache[key].rows) || [];
   }
+  /* ---------- display names ----------
+     displayNames/{uid} = {name, at}: public, set by the owner, changed at most once every 2 days (firestore.rules enforces it).
+     The board shows the display name with a faint @username beside it (only when they differ). */
+  const DN_COLL = 'displayNames', DN_WAIT = 48 * 3600 * 1000;
+  let dnMap = {}, dnUnsub = null, dnFirst = null;
+  const DN_RE = /^[A-Za-z0-9_]+( [A-Za-z0-9_]+)*$/;
+  function watchNames(){
+    if (dnUnsub) return dnFirst;
+    const d = db(); if (!d) return Promise.resolve();
+    const F = fb().F; let done; dnFirst = new Promise(r => done = r);
+    dnUnsub = F.onSnapshot(F.collection(d, DN_COLL), qs => {
+      const m = {};
+      qs.forEach(doc => { const v = doc.data(); if (v && typeof v.name === 'string') m[doc.id] = { name: v.name.slice(0, 16), at: v.at && v.at.toMillis ? v.at.toMillis() : Date.now() }; });
+      const changed = JSON.stringify(m) !== JSON.stringify(dnMap); dnMap = m; done();
+      if (changed && current) LB.refresh(true);
+      bus.emit('displayName');
+    }, e => { console.warn('display names', e && e.code); try { dnUnsub && dnUnsub(); } catch(x){} dnUnsub = null; done(); });
+    return dnFirst;
+  }
+  LB.validateDisplayName = function(n){
+    n = String(n || '').replace(/\s+/g, ' ').trim();
+    if (n.length < 3) return { err: 'At least 3 characters' };
+    if (n.length > 16) return { err: 'At most 16 characters' };
+    if (!DN_RE.test(n)) return { err: 'Letters, numbers, spaces and _ only' };
+    if (TCS.chat && TCS.chat.hasCurse && TCS.chat.hasCurse(n)) return { err: 'Pick a different name' };
+    return { name: n };
+  };
+  // {name, at, wait (ms until it can change again, 0 = now)} for the signed-in account
+  LB.myDisplayName = function(){
+    const cl = C(); if (!cl || !cl.uid) return null;
+    watchNames();
+    const v = dnMap[cl.uid];
+    return { name: v ? v.name : cl.username, set: !!v, wait: v ? Math.max(0, v.at + DN_WAIT - Date.now()) : 0 };
+  };
+  LB.setDisplayName = async function(raw){
+    const cl = C(), d = db(); if (!cl || !cl.uid || !d) return { ok: false, err: 'Sign in to set a display name' };
+    await watchNames();
+    const v = LB.validateDisplayName(raw); if (v.err) return { ok: false, err: v.err };
+    const me = LB.myDisplayName();
+    if (me.set && me.name === v.name) return { ok: false, err: 'That is already your display name' };
+    if (me.wait > 0) return { ok: false, err: 'wait', wait: me.wait };
+    const F = fb().F;
+    try { await F.setDoc(F.doc(d, DN_COLL, cl.uid), { name: v.name, at: F.serverTimestamp() }); }
+    catch(e){ console.warn('display name', e && e.code); return { ok: false, err: 'Could not save, try again later' }; }
+    dnMap[cl.uid] = { name: v.name, at: Date.now() }; if (current) LB.refresh(true);
+    return { ok: true, name: v.name };
+  };
+  LB._dn = () => dnMap;
+
+  /* ---------- rivals ----------
+     On the live Shadow Realm boards each rival follows one real player's entry (`of`). From `at` he climbs the ranks
+     steadily: from place `from` to just under that player, then up to their level by `at` + `ramp`. After that:
+       above: a few % above them (up to +7%), dipping up to 1.2% behind about 10% of the time
+       below: a few % behind them (up to -7%), passing them by up to 1.2% about 10% of the time
+     Each stat has its own phase. A rival is only shown while the player he follows is on the fetched board. */
+  const HOUR = 3600 * 1000;
+  const RIVALS = [
+    { id: 'b_rival', name: 'GG_ShanksDaGOAT', of: 'yatzy7521', at: Date.UTC(2026, 11, 4, 18), ramp: 24 * HOUR, from: 30, side: 1, ph: 0 },
+    { id: 'b_rival2', name: 'GG_밴먹음', of: 'limmm', at: Date.UTC(2026, 11, 4, 19), ramp: 48 * HOUR, from: 40, side: -1, ph: 2.1 }
+  ];
+  const RIVAL_PH = { wins: 0, logs: 1.3, rebirths: 2.6, acorns: 3.9 };
+  const lerpLog = (a, b, f) => a > 0 && b > 0 ? Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * f) : a + (b - a) * f;
+  // R = rival, v = the followed player's value, vals = everyone else's values on that board (high to low), yi = their index in vals
+  function rivalValue(R, v, stat, now, vals, yi){
+    const k = (now - R.at) / R.ramp; if (!(v > 0) || k < 0) return 0;
+    const climb = 1 - 4 * HOUR / R.ramp, ph = (RIVAL_PH[stat] || 0) + R.ph;
+    const m = R.side * (0.03 + 0.028 * Math.sin(2 * Math.PI * now / (5.3 * HOUR) + ph) + 0.014 * Math.sin(2 * Math.PI * now / (1.9 * HOUR) + 1 + ph));
+    const top = v * (1 + m);
+    vals = vals || []; yi = yi >= 0 ? yi : 0;
+    const start = Math.max(yi + 1, Math.min(R.from - 1, vals.length - 1));   // index he starts just above
+    let out;
+    if (k >= 1 || start <= yi + 1 && !(vals[yi + 1] > 0)) out = k >= 1 ? top : lerpLog(v * 0.03, top, k);
+    else if (k < climb){
+      // rank climb: sit between vals[i] and vals[i-1], i going from `start` up to just under the followed player
+      const q = start - (start - (yi + 1)) * (k / climb), i = Math.ceil(q), f = 1 - (i - q);   // f: 0 = at vals[i], 1 = at vals[i-1]
+      const lo = vals[i] > 0 ? vals[i] : v * 0.01, hi = i - 1 > yi ? vals[i - 1] : v;
+      out = lerpLog(lo, Math.max(lo, hi), 0.15 + 0.7 * f);
+    } else {
+      const lo = vals[yi + 1] > 0 ? vals[yi + 1] : v * 0.5;   // last 4 hours: from just under them up to their level
+      out = lerpLog(lerpLog(lo, v, 0.85), top, (k - climb) / (1 - climb));
+    }
+    if (stat !== 'logs'){   // whole numbers: keep the lead / gap visible once he has caught up
+      out = Math.round(out);
+      if (k >= 1) out = m >= 0 ? Math.max(out, v + 1) : Math.min(out, Math.max(0, v - 1));
+    }
+    return out;
+  }
+  LB._rivalValue = (v, stat, now, vals, yi, n) => rivalValue(RIVALS[n || 0], v, stat, now, vals, yi);
+  LB._rivals = RIVALS;
+
   // frozen: Dimension 1 after the season start shows the final standings (stored entries only, no live override)
   function merge(bots, real, stat, dim, frozen){
     const cl = C(), meUid = cl && cl.uid;
+    real = real.filter(r => String(r.name).toLowerCase() !== SOLUCKY);   // solucky's row is always the board player's
     const names = {}; real.forEach(r => names[r.name.toLowerCase()] = 1);
     let rows = bots.filter(b => !names[b.name.toLowerCase()]).concat(real);
     // my own value: use the live one (fresher than the doc)
-    const mine = meUid && !frozen ? myStats(dim) : null;
+    const meSolucky = !!(cl && String(cl.username).toLowerCase() === SOLUCKY);
+    const mine = meUid && !frozen && !meSolucky ? myStats(dim) : null;
     if (frozen && meUid) rows.forEach(r => { if (r.uid === meUid) r.me = true; });
+    if (meSolucky) rows.forEach(r => { if (!r.uid && r.name === SOLUCKY) r.me = true; });
     if (mine){
       rows = rows.filter(r => r.uid !== meUid);
       if (mine[stat] > 0) rows.push({ id: 'u_' + meUid, uid: meUid, name: cl.username, value: mine[stat], me: true });
     }
+    if (dim === 2 && !frozen) RIVALS.forEach(R => {
+      rows = rows.filter(r => !(r.name && r.name.toLowerCase() === R.name.toLowerCase()));
+      const y = rows.find(r => r.name && r.name.toLowerCase() === R.of);
+      const vals = rows.map(r => r.value).sort((a, b) => b - a), yi = y ? vals.indexOf(y.value) : -1;
+      const rv = y ? rivalValue(R, y.value, stat, Date.now(), vals, yi) : 0;
+      if (rv > 0) rows.push({ id: R.id, name: R.name, value: rv });
+    });
     rows.sort((a, b) => b.value - a.value || (a.id < b.id ? -1 : 1));
     const top = rows.slice(0, TOP);
+    top.forEach(r => { const v = r.uid && dnMap[r.uid]; if (v) r.display = v.name; else if (!r.uid && BOT_DISPLAY[String(r.name).toLowerCase()]) r.display = BOT_DISPLAY[String(r.name).toLowerCase()]; });
     const meIdx = rows.findIndex(r => r.me);
     return { rows: top, me: mine ? { rank: meIdx >= 0 && meIdx < TOP ? meIdx + 1 : 0, value: mine[stat] } : null };
   }
@@ -622,6 +736,7 @@
     const stat = tab, dim = viewDim(), frozen = dim === 1 && seasonOpen();
     const bots = at(tk, dim)[stat];
     const real = await fetchReal(stat, dim);
+    if (C()) await Promise.race([watchNames(), new Promise(r => setTimeout(r, 2000))]);
     if (my !== gen) return;
     const m = merge(bots, real, stat, dim, frozen);
     // don't move rows under a scrolling finger: retry shortly
@@ -647,10 +762,14 @@
       if (!el){
         el = document.createElement('li');
         el.className = 'lb-row';
-        el.innerHTML = '<span class="lb-rank"></span><span class="lb-name"></span><span class="lb-val"></span>';
-        el.querySelector('.lb-name').textContent = r.name;
+        el.innerHTML = '<span class="lb-rank"></span><span class="lb-name"><span class="lb-dn"></span><span class="lb-at"></span></span><span class="lb-val"></span>';
         rowEls[r.id] = el;
       }
+      // display name + faint @username (only when they differ)
+      const dn = r.display || r.name, handle = r.display && r.display.toLowerCase() !== r.name.toLowerCase() ? '@' + r.name : '';
+      const dnEl = el.querySelector('.lb-dn'), atEl = el.querySelector('.lb-at');
+      if (dnEl.textContent !== dn) dnEl.textContent = dn;
+      if (atEl.textContent !== handle) atEl.textContent = handle;
       el.dataset.id = r.id; el.dataset.rank = i + 1;
       el.classList.toggle('me', !!r.me);
       el.classList.remove('g1', 'g2', 'g3'); if (i < 3) el.classList.add('g' + (i + 1));

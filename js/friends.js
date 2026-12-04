@@ -370,7 +370,7 @@
   }
   // bot speed, seeded by bot id: ~10% 'slow', the rest streak-band, top-skill ones sometimes 'fast'
   function botStyle(name){
-    const LB = TCS.leaderboard, n = LB.botName(name), b = LB.bots.find(x => x.name === n);
+    const LB = TCS.leaderboard, n = LB.botName(name), b = LB.bots.find(x => x.name === n) || LB._standIn(n);
     const r = k => { let a = (Math.imul(b.i + 1, 2654435761) + k) >>> 0; a ^= a >>> 15; a = Math.imul(a, 0x2c1b3c6d); a ^= a >>> 12; a = Math.imul(a, 0x297a2d39); a ^= a >>> 15; return (a >>> 0) / 4294967296; };
     const s = b.skill, u = r(1);
     const style = r(5) < 0.01 ? 'insane' : r(4) < 0.1 ? 'slow' : s >= 0.85 && u < 0.5 ? 'fast' : 'streak';

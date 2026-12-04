@@ -438,6 +438,9 @@
         '<div class="set-row outlined outlined-sm">CHOP<button class="bind-btn" data-i="0"></button></div>' +
         '<div class="set-row outlined outlined-sm">CHOP<button class="bind-btn" data-i="1"></button></div>' +
         '<div class="bind-foot"><span class="bind-msg outlined outlined-sm"></span><button class="bind-reset outlined outlined-sm">RESET</button></div></div>' +
+      '<div class="dn-box" hidden><div class="sec-title outlined">DISPLAY NAME</div>' +
+        '<div class="adm-row"><input class="dn-input" type="text" maxlength="16" placeholder="DISPLAY NAME" autocomplete="off" spellcheck="false"><button class="btn dn-save">SAVE</button></div>' +
+        '<div class="dn-msg outlined outlined-sm"></div></div>' +
       '<div class="sec-title outlined">SAVE</div>' +
       '<textarea class="save-box" spellcheck="false" placeholder="PASTE SAVE HERE"></textarea>' +
       '<div class="set-btns"><button class="btn b-export">EXPORT</button><button class="btn b-import">IMPORT</button></div>' +
@@ -515,6 +518,22 @@
       st.annMsg.textContent = 'SENDING...';
       TCS.announce.post(t).then(ok => { st.annMsg.textContent = ok ? 'SENT TO EVERYONE' : 'FAILED'; if (ok) st.annText.value = ''; });
     });
+    // display name (leaderboard.js): shown on the boards with a faint @username; changes once every 2 days
+    st.dnBox = p.querySelector('.dn-box'); st.dnInput = p.querySelector('.dn-input'); st.dnMsg = p.querySelector('.dn-msg');
+    st.dnInput.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') dnSave(); });
+    let dnBusy = false;
+    const dnSave = async () => {
+      const L = TCS.leaderboard; if (!L || !L.setDisplayName || dnBusy) return;
+      dnBusy = true; st.dnMsg.textContent = '...';
+      try {
+        const r = await L.setDisplayName(st.dnInput.value);
+        st.dnMsg.textContent = r.ok ? 'SAVED' : r.err === 'wait' ? 'YOU CAN CHANGE IT AGAIN IN ' + dnWait(r.wait) : String(r.err).toUpperCase();
+        st.dnMsg._sticky = Date.now();
+        if (r.ok){ st.dnInput.value = r.name; st.dnInput.blur(); }
+      } finally { dnBusy = false; }
+    };
+    p.querySelector('.dn-save').addEventListener('click', dnSave);
+    bus.on('displayName', () => syncDisplayName());
     // bans (bans.js): applies to the picked player's whole account
     st.banReason = p.querySelector('.ban-reason'); st.banMsg = p.querySelector('.ban-msg');
     st.banReason.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') st.banReason.blur(); });
@@ -599,8 +618,19 @@
       if (keep && [...st.admTarget.options].some(o => o.value === keep)) st.admTarget.value = keep;
     });
   }
+  function dnWait(ms){ const h = Math.ceil(ms / 3600000); return h >= 24 ? Math.floor(h / 24) + 'D ' + (h % 24) + 'H' : h + 'H'; }
+  function syncDisplayName(){
+    if (!st.dnBox) return;
+    const me = TCS.leaderboard && TCS.leaderboard.myDisplayName && TCS.leaderboard.myDisplayName();
+    st.dnBox.hidden = !me;
+    if (!me) return;
+    if (document.activeElement !== st.dnInput) st.dnInput.value = me.name;
+    if (st.dnMsg._sticky && Date.now() - st.dnMsg._sticky < 4000) return;   // keep a SAVED / error message a moment
+    st.dnMsg.textContent = me.wait > 0 ? 'YOU CAN CHANGE IT AGAIN IN ' + dnWait(me.wait) : 'SHOWN ON THE LEADERBOARD. YOU CAN CHANGE IT EVERY 2 DAYS.';
+  }
   function syncSettings(){
     if (!st.ranges) return;
+    syncDisplayName();
     const admin = !!(S().isAdmin && S().isAdmin());
     st.admin.hidden = !admin;
     if (admin){ fillAdminTargets(); st.admMsg.textContent = ''; }

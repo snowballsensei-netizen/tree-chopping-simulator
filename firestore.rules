@@ -303,6 +303,21 @@ service cloud.firestore {
       allow delete: if isShiv();
     }
 
+    // display names (js/leaderboard.js): displayNames/{uid} = {name, at}. Anyone reads (the boards show them);
+    // the owner sets it: 3-16 letters, numbers, _ and single spaces, at = server time, at most once every 2 days.
+    match /displayNames/{uid} {
+      function okName() {
+        return request.resource.data.keys().hasOnly(['name', 'at']) && request.resource.data.keys().hasAll(['name', 'at'])
+          && request.resource.data.name is string && request.resource.data.name.size() >= 3 && request.resource.data.name.size() <= 16
+          && request.resource.data.name.matches('[A-Za-z0-9_]+( [A-Za-z0-9_]+)*')
+          && request.resource.data.at == request.time;
+      }
+      allow read: if true;
+      allow create: if isOwner(uid) && okName();
+      allow update: if isOwner(uid) && okName() && request.time >= resource.data.at + duration.value(48, 'h');
+      allow delete: if false;
+    }
+
     // global announcement: anyone reads, only the admin (Shiv) posts {text 1-140 chars, at = server time, by = own uid}
     match /meta/announcement {
       allow read: if true;

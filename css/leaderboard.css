@@ -23,6 +23,8 @@
 #menu-root .lb-row:nth-child(odd){background:rgba(27,27,27,.05)}
 #menu-root .lb-rank{width:2em;flex:none;text-align:right;color:#6b7a85;font-variant-numeric:tabular-nums}
 #menu-root .lb-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#menu-root .lb-at{margin-left:5px;font-size:.72em;opacity:.45}
+#menu-root .lb-at:empty{display:none}
 #menu-root .lb-val{flex:none;font-variant-numeric:tabular-nums}
 #menu-root .lb-row.g1 .lb-rank,#menu-root .lb-row.g2 .lb-rank,#menu-root .lb-row.g3 .lb-rank{color:#fff;-webkit-text-stroke:3px var(--ink);paint-order:stroke fill;font-size:21px}
 #menu-root .lb-row.g1 .lb-rank{color:#ffc83a}
