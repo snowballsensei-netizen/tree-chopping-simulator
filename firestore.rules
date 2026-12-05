@@ -124,14 +124,14 @@ service cloud.firestore {
     }
 
     // leaderboard/{uid} = {username, wins, logs, rebirths, acorns, at}: public (the title menu shows it before login),
-    // written only by the owner under their own name. Sanity: whole numbers for wins/rebirths/acorns, rebirths <= 1000,
+    // written only by the owner under their own name. Optional elo = ranked Elo (whole number 100..5000). Sanity: whole numbers for wins/rebirths/acorns, rebirths <= 1000,
     // wins grow by at most 20 per write.
     // Season 1 starts 9 PM Eastern, Dec 1 2026 = 2026-12-02 02:00 UTC (js/data.js SEASON_AT): Dimension 1 boards freeze then
     // (they decide the Founder's Crown / Shadow Champion Wings), and the Shadow Realm boards (leaderboard2) open.
     function seasonStart() { return timestamp.date(2026, 12, 2) + duration.value(2, 'h'); }
     function okBoard(uid) {
       return signedIn()
-        && request.resource.data.keys().hasOnly(['username', 'wins', 'logs', 'rebirths', 'acorns', 'at'])
+        && request.resource.data.keys().hasOnly(['username', 'wins', 'logs', 'rebirths', 'acorns', 'elo', 'at'])
         && request.resource.data.keys().hasAll(['username', 'wins', 'logs', 'rebirths', 'acorns', 'at'])
         && request.resource.data.username is string && request.resource.data.username.size() <= 16
         && ((isOwner(uid) && ownsName(request.resource.data.username.lower()))
@@ -139,6 +139,7 @@ service cloud.firestore {
         && okInt(request.resource.data.wins, 1000000) && okInt(request.resource.data.rebirths, 1000) && okInt(request.resource.data.acorns, 100000000)
         && num(request.resource.data.logs) && request.resource.data.logs >= 0
         && (resource == null || request.resource.data.wins <= resource.data.wins + 20)
+        && (!('elo' in request.resource.data) || (request.resource.data.elo is int && request.resource.data.elo >= 100 && request.resource.data.elo <= 5000))
         && request.resource.data.at == request.time;
     }
     function okInt(v, cap) { return v is int && v >= 0 && v <= cap; }

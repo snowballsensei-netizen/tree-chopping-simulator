@@ -13,7 +13,8 @@
   const bus = TCS.bus;
   const TICK_MS = 10000, TOP = 50, BOT_N = 470, OLD_N = 190;   // bots 190-449 (added Nov 30) are heavy grinders, 450-469 elite (see ELITE_N)
   const STATS = ['wins', 'logs', 'rebirths', 'acorns'];
-  const TITLES = { wins: 'Duel Wins', logs: 'Logs', rebirths: 'Rebirths', acorns: 'Acorns' };
+  const TITLES = { wins: 'Duel Wins', logs: 'Logs', rebirths: 'Rebirths', acorns: 'Acorns', elo: 'Elo' };
+  const TABS = STATS.concat(['elo']);   // + the ranked Elo board (Shadow Realm timeline only, never frozen, no awards)
   const EPOCH = Date.UTC(2026, 9, 1);   // day 0 of the bot timeline (2026-10-01)
   // Dimension 1 bots speed up in steps (no jumps: each step only multiplies the hours played after it):
   // x2.5 from 8 AM Eastern Nov 30, x5 from 11:30 AM Eastern Nov 30
@@ -311,7 +312,28 @@
   }
   const nowTick = () => Math.floor(Date.now() / TICK_MS);
 
-  const LB = TCS.leaderboard = { STATS, TICK_MS, TOP, bots: BOTS, shadowBots: SBOTS, at, tick: nowTick, SEASON_AT, seasonOpen, seasonTick, _botStats: botStats, _hoursAt: hoursAt, _rebirthsOf: rebirthsOf, _log10LogsAt: log10LogsAt, _acornsAt: acornsAt, EPOCH, ELITE_N, ELITE_H, makeHandles, kinds: NAMES.kinds, REAL_TAKEN };
+  /* ranked Elo board (bots). Ranked opened RANKED_AT: everyone starts at 400. About 3 in 4 Shadow Realm players play
+     ranked (a share of their play time). Each has a level E* (skill + luck: most settle 400-800, a few reach 1100-1500,
+     some sink below 400) and gets there fast: e = 400 + (E* - 400)(1 - e^{-ranked hours / 1.2 h}), so a bot's first
+     session already moves it most of the way. Only bots that have played ranked since the opening are listed. */
+  const RANKED_AT = Date.UTC(2026, 11, 4, 20, 30);
+  function botElo(b, t2, tL){   // t2 / tL: hours on the Shadow Realm timeline (now / ranked opening)
+    if (h01(b.i, 7771) >= 0.75) return 0;
+    const P = (hoursAt(b, t2) - hoursAt(b, tL)) * (0.3 + 0.5 * h01(b.i, 7772));
+    if (!(P > 0)) return 0;
+    const u = h01(b.i, 7773), top = b.i >= BOT_N - ELITE_N ? 350 : 0;
+    const E = 340 + top + 1150 * Math.pow(u, 2.2) * (0.55 + 0.5 * b.skill);
+    const e = 400 + (E - 400) * (1 - Math.exp(-P / 1.2)) + 14 * (drift(b.i * 17 + 5, t2) - 0.5) * Math.min(1, P);
+    return Math.max(100, Math.round(e));
+  }
+  function eloBoard(tick){
+    const z = SEASON_AT - SHADOW_SHIFT_H * 3600000, t2 = (tick * TICK_MS - z) / 3600000, tL = (RANKED_AT - z) / 3600000;
+    if (t2 <= tL) return [];
+    return SBOTS.map(b => ({ id: b.id, name: b.name, value: botElo(b, t2, tL) })).filter(r => r.value > 0)
+      .sort((a, b) => b.value - a.value || (a.id < b.id ? -1 : 1)).slice(0, TOP);
+  }
+
+  const LB = TCS.leaderboard = { STATS, TABS, RANKED_AT, eloBoard, TICK_MS, TOP, bots: BOTS, shadowBots: SBOTS, at, tick: nowTick, SEASON_AT, seasonOpen, seasonTick, _botStats: botStats, _hoursAt: hoursAt, _rebirthsOf: rebirthsOf, _log10LogsAt: log10LogsAt, _acornsAt: acornsAt, EPOCH, ELITE_N, ELITE_H, makeHandles, kinds: NAMES.kinds, REAL_TAKEN };
   // every bot name (lower-case), so nobody can sign up as one and friend requests to them look normal
   const BOT_NAMES = {}; BOTS.forEach(b => { BOT_NAMES[b.name.toLowerCase()] = b.name; });
   BOT_NAMES['gg_shanksdagoat'] = 'GG_ShanksDaGOAT';   // the rivals (see merge): nobody can sign up as them
@@ -344,6 +366,7 @@
   function db(){ if (!dbRef && fb()) { try { dbRef = fb().F.getFirestore(fb().app); } catch(e){ dbRef = null; } } return dbRef; }
   const n0 = v => (typeof v === 'number' && isFinite(v) && v > 0) ? v : 0;
   // logs = logs held right now (goes down when spent or taken); rebirths / acorns / wins are lifetime totals
+  function eloOf(d){ const m = d && d.mm; return m && (n0(m.rw) + n0(m.rl)) > 0 && n0(m.elo) ? Math.round(m.elo) : 0; }
   function statsOf(d){ return d ? { wins: Math.floor(n0(d.duelWins)), logs: n0(d.wood), rebirths: Math.floor(n0(d.stats && d.stats.rebirths)), acorns: Math.floor(n0(d.acornsEarned)) } : null; }
   // per account and dimension: max over the slots this client knows (the cached cloud slots + the live one).
   // dim 1 = slots 0-2 (board 'leaderboard'), dim 2 = slots 3-5 (the Shadow Realm saves, board 'leaderboard2')
@@ -356,11 +379,16 @@
     const live = S.loaded && S.profile && S.profile.username === cl.username ? S.profile.slot : -1;
     for (let s = s0; s < s0 + 3; s++) if (s !== live) add(statsOf(TCS.store.getJSON('tcs_csave_' + cl.uid + '_' + s, null)));
     if (live >= s0 && live < s0 + 3) add(statsOf(S.data));   // the live slot's current values, not its (older) cached copy
+    // Elo: any slot (both dimensions) that has played ranked; the best one counts
+    best.elo = 0;
+    for (let s = 0; s < 6; s++){ const e = eloOf(s === live ? S.data : TCS.store.getJSON('tcs_csave_' + cl.uid + '_' + s, null)); if (e > best.elo) best.elo = e; }
     return best;
   }
   // rules caps: whole numbers, rebirths <= 1000, acorns <= 1e8, wins <= 1e6
   function clampStats(s){
-    return { wins: Math.min(1e6, Math.floor(s.wins)), logs: s.logs, rebirths: Math.min(1000, Math.floor(s.rebirths)), acorns: Math.min(1e8, Math.floor(s.acorns)) };
+    const o = { wins: Math.min(1e6, Math.floor(s.wins)), logs: s.logs, rebirths: Math.min(1000, Math.floor(s.rebirths)), acorns: Math.min(1e8, Math.floor(s.acorns)) };
+    if (s.elo > 0) o.elo = Math.max(100, Math.min(5000, Math.round(s.elo)));   // rules: optional, whole number 100..5000
+    return o;
   }
   let lastPush = 0, lastSent = null, pushing = null, retry = null;
   // uploads to the live board: Dimension 1 until the season starts (then it's frozen), the Shadow Realm after
@@ -368,7 +396,7 @@
     const cl = C(), d = db(); if (!cl || !cl.uid || !cl.username || !d) return Promise.resolve(false);
     const dim = seasonOpen() ? 2 : 1;
     let s = myStats(dim); if (!s) return Promise.resolve(false);
-    if (dim === 2 && !STATS.some(k => s[k] > 0)) return Promise.resolve(true);   // not in the Shadow Realm yet
+    if (dim === 2 && !STATS.some(k => s[k] > 0) && !(s.elo > 0)) return Promise.resolve(true);   // not in the Shadow Realm yet
     s = clampStats(s);
     const key = JSON.stringify(s) + cl.uid + dim;
     if (!force && key === lastSent) return Promise.resolve(true);
@@ -391,7 +419,7 @@
   // logging in (even without opening a save) uploads the stats of the cached slots, so the board knows you
   bus.on('cloudUser', () => setTimeout(() => LB.push(), 1500));
   bus.on('menuOpen', () => setTimeout(() => LB.push(), 500));
-  bus.on('duelResult', e => { if (e && e.won) setTimeout(() => LB.push(true), 0); });
+  bus.on('duelResult', e => { if (e && e.won) setTimeout(() => LB.push(true), 0); else if (e && e.ranked) setTimeout(() => LB.push(), 0); });
   bus.on('logout', () => { lastSent = null; });
 
   /* admin backfill: Shiv can read every save, so while Shiv is on the menu, every player's entry is brought in line
@@ -425,6 +453,7 @@
         });
         if (!raise) continue;
         if (have[uid]) next.wins = Math.min(next.wins, (h.wins || 0) + 20);   // rules cap per write
+        if (typeof h.elo === 'number') next.elo = h.elo;   // only the player's own game knows their Elo
         try { await F.setDoc(F.doc(d, coll, uid), Object.assign({ username: best[uid].username }, next, { at: F.serverTimestamp() })); n++; }
         catch(e){ console.warn('leaderboard backfill', uid, e && e.code); }
       }
@@ -445,6 +474,7 @@
       if (kind === 'acorns') next.acorns = Math.max(0, Math.floor(next.acorns + n));
       else if (kind === 'rebirths'){ next.rebirths = Math.max(0, Math.floor(next.rebirths + n)); next.logs = 0; }   // a rebirth starts the stage at 0 logs
       else next.logs = Math.max(0, next.logs + n);
+      if (typeof h.elo === 'number') next.elo = h.elo;
       await F.setDoc(ref, Object.assign({ username: h.username }, clampStats(next), { at: F.serverTimestamp() }));
       return true;
     } catch(e){ console.warn('leaderboard adjust', e && e.code); return false; }
@@ -538,7 +568,7 @@
     { id: 'b_rival', name: 'GG_ShanksDaGOAT', of: 'yatzy7521', at: Date.UTC(2026, 11, 4, 18), ramp: 24 * HOUR, from: 30, side: 1, ph: 0 },
     { id: 'b_rival2', name: 'GG_밴먹음', of: 'limmm', at: Date.UTC(2026, 11, 4, 19), ramp: 48 * HOUR, from: 40, side: -1, ph: 2.1 }
   ];
-  const RIVAL_PH = { wins: 0, logs: 1.3, rebirths: 2.6, acorns: 3.9 };
+  const RIVAL_PH = { wins: 0, logs: 1.3, rebirths: 2.6, acorns: 3.9, elo: 5.2 };
   const lerpLog = (a, b, f) => a > 0 && b > 0 ? Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * f) : a + (b - a) * f;
   // R = rival, v = the followed player's value, vals = everyone else's values on that board (high to low), yi = their index in vals
   function rivalValue(R, v, stat, now, vals, yi){
@@ -661,9 +691,10 @@
   const INK = '#1b1b1b';
   const g = inner => '<svg viewBox="0 0 40 40"><g stroke="' + INK + '" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">' + inner + '</g></svg>';
   const SWORDS = g('<path d="M8 6l18 18M32 6L14 24" fill="none" stroke-width="5"/><path d="M8 6l18 18M32 6L14 24" fill="none" stroke="#dfe7ee" stroke-width="2.4"/><path d="M22 26l6-6M18 26l-6-6" fill="none"/><path d="M27 28l5 5M13 28l-5 5" fill="none" stroke="#a8693a" stroke-width="4"/>');
+  const MEDAL = g('<path d="M20 4l13 5v10c0 9-6 14-13 17C13 33 7 28 7 19V9z" fill="#5fb8ff"/><path d="M20 11l2.7 5.4 6 .9-4.35 4.2 1 5.9L20 24.6l-5.35 2.8 1-5.9-4.35-4.2 6-.9z" fill="#ffd23f" stroke-width="2.2"/>');
   const ICON = st => {
     const I = (TCS.ui && TCS.ui.ICONS) || {};
-    return { wins: SWORDS, logs: I.log, rebirths: I.sprout, acorns: I.acorn }[st] || '';
+    return { wins: SWORDS, logs: I.log, rebirths: I.sprout, acorns: I.acorn, elo: MEDAL }[st] || '';
   };
   const TROPHY = () => ((TCS.ui && TCS.ui.ICONS) || {}).trophy || '🏆';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -672,7 +703,7 @@
   let card, listEl, titleEl, meEl, btn, dimBtn, tab = 'logs', view = 0, shown = {}, timer = null, lastScroll = 0, pending = false, curTick = null, rowEls = {};
   // which dimension's boards are shown: before the season only Dimension 1; after it the Shadow Realm by default, Dimension 1 = final standings
   const viewDim = () => !seasonOpen() ? 1 : (view || 2);
-  try { const t = localStorage.getItem('tcs_lb_tab'); if (STATS.indexOf(t) >= 0) tab = t; } catch(e){}
+  try { const t = localStorage.getItem('tcs_lb_tab'); if (TABS.indexOf(t) >= 0) tab = t; } catch(e){}
 
   function menuVisible(){ const m = document.getElementById('menu-root'); return !!(m && m.style.display !== 'none' && card && card.isConnected); }
   const isPhone = () => window.matchMedia('(max-width:820px)').matches;
@@ -686,7 +717,7 @@
     card = document.createElement('div');
     card.className = 'lb-card card-panel'; card.setAttribute('role', 'region'); card.setAttribute('aria-label', 'Leaderboards');
     card.innerHTML = '<div class="lb-head"><div class="lb-tabs" role="tablist">' +
-      STATS.map(s => '<button class="lb-tab" role="tab" data-stat="' + s + '" title="' + TITLES[s] + '" aria-label="' + TITLES[s] + '">' + ICON(s) + '</button>').join('') +
+      TABS.map(s => '<button class="lb-tab" role="tab" data-stat="' + s + '" title="' + TITLES[s] + '" aria-label="' + TITLES[s] + '">' + ICON(s) + '</button>').join('') +
       '</div><button class="lb-dim" title="Switch dimension" hidden></button><button class="lb-x" aria-label="Close">×</button></div><div class="lb-title outlined"></div><div class="lb-note">New global regions are now being accounted for</div><ol class="lb-list"></ol><div class="lb-me" hidden></div>';
     root.appendChild(btn); root.appendChild(card);
     listEl = card.querySelector('.lb-list'); titleEl = card.querySelector('.lb-title'); meEl = card.querySelector('.lb-me');
@@ -704,7 +735,7 @@
   const click = () => { try { TCS.audio.play('click'); } catch(e){} };
 
   LB.select = function(stat){
-    if (STATS.indexOf(stat) < 0) return;
+    if (TABS.indexOf(stat) < 0) return;
     tab = stat;
     try { localStorage.setItem('tcs_lb_tab', stat); } catch(e){}
     rowEls = {}; listEl.innerHTML = ''; listEl.scrollTop = 0;
@@ -715,13 +746,14 @@
   Object.defineProperty(LB, 'stat', { get: () => tab });
 
   // count a number up from its shown value
+  const fmtV = v => tab === 'elo' ? String(Math.round(v)) : fmt(v);
   function countTo(el, from, to){
-    if (from === to || !(from > 0)){ el.textContent = fmt(to); el._v = to; return; }
+    if (from === to || !(from > 0)){ el.textContent = fmtV(to); el._v = to; return; }
     const t0 = performance.now(), D = 1200; el._v = to;
     const step = now => {
       if (el._v !== to) return;
       const k = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - k, 3);
-      el.textContent = fmt(from + (to - from) * e);
+      el.textContent = fmtV(from + (to - from) * e);
       if (k < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
@@ -733,8 +765,8 @@
     if (!build()) return;
     const my = ++gen;
     const tk = nowTick() + (LB._offset || 0);
-    const stat = tab, dim = viewDim(), frozen = dim === 1 && seasonOpen();
-    const bots = at(tk, dim)[stat];
+    const stat = tab, elo = stat === 'elo', dim = elo ? 2 : viewDim(), frozen = !elo && dim === 1 && seasonOpen();
+    const bots = elo ? eloBoard(tk) : at(tk, dim)[stat];
     const real = await fetchReal(stat, dim);
     if (C()) await Promise.race([watchNames(), new Promise(r => setTimeout(r, 2000))]);
     if (my !== gen) return;
@@ -747,11 +779,11 @@
 
   function render(m, stat, dim, frozen){
     card.dataset.stat = stat; card.dataset.dim = dim;
-    dimBtn.hidden = !seasonOpen();
+    dimBtn.hidden = !seasonOpen() || stat === 'elo';   // one ranked board for both dimensions
     dimBtn.textContent = dim === 2 ? 'DIM 1' : 'SHADOW';
     dimBtn.title = dim === 2 ? 'Dimension 1 final standings' : 'Shadow Realm';
     card.querySelectorAll('.lb-tab').forEach(b => { const on = b.dataset.stat === stat; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
-    titleEl.innerHTML = '<i>' + ICON(stat) + '</i>' + (dim === 2 ? 'Shadow Realm · ' : frozen ? 'Dimension 1 final · ' : 'Top 50 · ') + TITLES[stat];
+    titleEl.innerHTML = '<i>' + ICON(stat) + '</i>' + (stat === 'elo' ? 'Ranked · ' : dim === 2 ? 'Shadow Realm · ' : frozen ? 'Dimension 1 final · ' : 'Top 50 · ') + TITLES[stat];
     // FLIP: remember old positions
     const before = {}; Object.keys(rowEls).forEach(id => { before[id] = rowEls[id].offsetTop; });
     const oldRank = {}; Object.keys(rowEls).forEach(id => oldRank[id] = +rowEls[id].dataset.rank);
@@ -792,10 +824,10 @@
       }
       if (oldRank[r.id] > +el.dataset.rank){ el.classList.remove('up'); void el.offsetWidth; el.classList.add('up'); }
     });
-    if (!m.rows.length){ meEl.hidden = false; meEl.textContent = dim === 2 ? 'The Shadow Realm just opened - be the first on the board!' : 'No one here yet'; return; }
+    if (!m.rows.length){ meEl.hidden = false; meEl.textContent = stat === 'elo' ? 'Ranked just opened - play ranked duels to get on the board!' : dim === 2 ? 'The Shadow Realm just opened - be the first on the board!' : 'No one here yet'; return; }
     if (m.me && !m.me.rank && m.me.value > 0){
-      const v = m.me.value, one = v === 1, unit = { wins: one ? 'duel win' : 'duel wins', logs: one ? 'log' : 'logs', rebirths: one ? 'rebirth' : 'rebirths', acorns: one ? 'acorn' : 'acorns' }[stat] || '';
-      meEl.hidden = false; meEl.textContent = 'You · ' + fmt(v) + ' ' + unit + ' · not in top 50 yet';
+      const v = m.me.value, one = v === 1, unit = { wins: one ? 'duel win' : 'duel wins', logs: one ? 'log' : 'logs', rebirths: one ? 'rebirth' : 'rebirths', acorns: one ? 'acorn' : 'acorns', elo: 'Elo' }[stat] || '';
+      meEl.hidden = false; meEl.textContent = 'You · ' + fmtV(v) + ' ' + unit + ' · not in top 50 yet';
     }
     else meEl.hidden = true;
   }

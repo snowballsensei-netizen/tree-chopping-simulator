@@ -70,7 +70,7 @@ async function snapshot(page) {
         return { vis: getComputedStyle(c).display !== 'none' && cr.width > 0, tabs: c.querySelectorAll('.lb-tab').length, rows: rows.length,
           sorted: vals.every((v, i) => i === 0 || vals[i - 1] >= v), overlap: cr.left < col.right || cr.top < pill.bottom };
       });
-      check('leaderboard on the menu: 4 tabs, 50 rows, sorted, clear of the menu + pill', lb.vis && lb.tabs === 4 && lb.rows === 50 && lb.sorted && !lb.overlap, lb);
+      check('leaderboard on the menu: 5 tabs, 50 rows, sorted, clear of the menu + pill', lb.vis && lb.tabs === 5 && lb.rows === 50 && lb.sorted && !lb.overlap, lb);
       await page.click('.lb-tab[data-stat=rebirths]');
       await page.waitForTimeout(300);
       const sw = await page.evaluate(() => ({ stat: TCS.leaderboard.board().stat, title: document.querySelector('.lb-title').textContent, rows: document.querySelectorAll('.lb-card .lb-row').length, saved: localStorage.getItem('tcs_lb_tab') }));

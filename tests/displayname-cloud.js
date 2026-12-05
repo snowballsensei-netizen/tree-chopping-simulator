@@ -73,7 +73,7 @@ const ok = (n, v, x) => { v ? pass++ : fail++; console.log((v ? 'PASS ' : 'FAIL 
   }
   ok('leaderboard shows the display name with a faint @username', row && row.dn === 'Tree King' && row.at === '@' + userA && row.op < 0.6, row);
   const plain = await B.evaluate(() => [...document.querySelectorAll('.lb-row')].filter(x => x.querySelector('.lb-at').textContent).map(x => x.querySelector('.lb-dn').textContent));
-  ok('players without a display name show no @', plain.length >= 1 && plain.every(n => n === 'Tree King'), plain);   // only test players set one
+  ok('players without a display name show no @', plain.length >= 1 && plain.every(n => n === 'Tree King' || /^GG_/.test(n)), plain);   // only test players set one (+ the GG_ board players)
   await B.evaluate(() => { const r = [...document.querySelectorAll('.lb-row')].find(x => /Tree King/.test(x.textContent)); r && r.scrollIntoView({ block: 'center' }); });
   await B.waitForTimeout(300);
   await B.screenshot({ path: path.join(ROOT, 'shots', 'displayname-board.png') });

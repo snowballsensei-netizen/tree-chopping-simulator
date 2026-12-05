@@ -321,6 +321,9 @@ New global regions are now being accounted for|Ahora se incluyen nuevas regiones
 Logs|Troncos|Toras|Bûches|Stämme|통나무|丸太
 Acorns|Bellotas|Bolotas|Glands|Eicheln|도토리|どんぐり
 Top {} · {s}|Top {} · {s}|Top {} · {s}|Top {} · {s}|Top {} · {s}|TOP {} · {s}|TOP{} · {s}
+Elo|Elo|Elo|Elo|Elo|엘로|レート
+Ranked · {s}|Clasificatoria · {s}|Ranqueada · {s}|Classé · {s}|Gewertet · {s}|랭크 · {s}|ランク戦 · {s}
+Ranked just opened - play ranked duels to get on the board!|La clasificatoria acaba de abrir: ¡juega duelos clasificatorios para entrar en la tabla!|O ranqueado acabou de abrir: jogue duelos ranqueados para entrar no ranking!|Le mode classé vient d'ouvrir : joue des duels classés pour entrer au classement !|Gewertet ist gerade gestartet - spiel gewertete Duelle, um auf die Liste zu kommen!|랭크가 막 열렸어요 - 랭크 결투를 해서 순위표에 올라가세요!|ランク戦が始まりました - ランク決闘で順位表に載ろう！
 Shadow Realm · {s}|Reino Sombrío · {s}|Reino Sombrio · {s}|Royaume des Ombres · {s}|Schattenreich · {s}|그림자 왕국 · {s}|影の世界 · {s}
 Dimension {} final · {s}|Final dimensión {} · {s}|Final dimensão {} · {s}|Final dimension {} · {s}|Endstand Dimension {} · {s}|차원 {} 최종 · {s}|次元{} 最終 · {s}
 You · {} {s} · not in top {} yet|Tú · {} {s} · aún fuera del top {}|Você · {} {s} · ainda fora do top {}|Toi · {} {s} · pas encore dans le top {}|Du · {} {s} · noch nicht in den Top {}|나 · {} {s} · 아직 TOP {} 밖|あなた · {} {s} · まだTOP{}圏外
