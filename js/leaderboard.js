@@ -357,6 +357,29 @@
     const start = 8 + 15 * h01(b.i * 7919, dayAbs), len = 1 + 3 * h01(b.i * 104729 + 3, dayAbs), x = t - dayAbs * DAY_H;
     return x >= start && x < start + len;
   };
+  /* Elo ranks: Bronze under 500, then a new rank every 100 (Silver 500 ... Master 900, Grandmaster 1000), Champion 1200+.
+     rankBadge(elo) = a small shield in the rank's colour (Bronze/Silver/Gold: 1-3 chevrons, Platinum a star, Diamond a gem,
+     Master a purple gem, Grandmaster / Champion a crown), shown beside names on the Elo board and in ranked matchmaking. */
+  const RANKS = [
+    { at: 0, name: 'Bronze', c: '#d08a52' }, { at: 500, name: 'Silver', c: '#cfd8e0' }, { at: 600, name: 'Gold', c: '#ffd23f' },
+    { at: 700, name: 'Platinum', c: '#63dccb' }, { at: 800, name: 'Diamond', c: '#5fb8ff' }, { at: 900, name: 'Master', c: '#b47cff' },
+    { at: 1000, name: 'Grandmaster', c: '#ff5f5f' }, { at: 1200, name: 'Champion', c: '#ffcf33' }];
+  LB.RANKS = RANKS;
+  LB.rank = elo => { let i = 0; while (i + 1 < RANKS.length && elo >= RANKS[i + 1].at) i++; return Object.assign({ i }, RANKS[i]); };
+  const CHEV = y => '<path d="M13 ' + y + 'l7 5 7-5" fill="none" stroke="#1b1b1b" stroke-width="3.2"/>';
+  const STAR = f => '<path d="M20 10l2.6 5.2 5.8.9-4.2 4.1 1 5.7-5.2-2.7-5.2 2.7 1-5.7-4.2-4.1 5.8-.9z" fill="' + f + '" stroke="#1b1b1b" stroke-width="2"/>';
+  const GEM = f => '<path d="M13 15l3-4h8l3 4-7 11z" fill="' + f + '" stroke="#1b1b1b" stroke-width="2"/><path d="M13 15h14" stroke="#1b1b1b" stroke-width="1.6"/>';
+  const CROWN = f => '<path d="M11 25l-1-12 5.5 5L20 10l4.5 8 5.5-5-1 12z" fill="' + f + '" stroke="#1b1b1b" stroke-width="2"/>';
+  const EMBLEM = [CHEV(17), CHEV(13) + CHEV(20), CHEV(11) + CHEV(17) + CHEV(23), STAR('#fff'), GEM('#e9f6ff'), GEM('#ffe7ff'), CROWN('#ffd23f'), CROWN('#fff6c2')];
+  LB.rankBadge = function(elo){
+    const r = LB.rank(elo), champ = r.i === RANKS.length - 1;
+    return '<span class="rk-badge rk-' + r.i + '" title="' + r.name + '" aria-label="' + r.name + '"><svg viewBox="0 0 40 40">' +
+      (champ ? '<path d="M20 0l19 7v12c0 12-8 19-19 21C9 38 1 31 1 19V7z" fill="#ff5f5f" stroke="#1b1b1b" stroke-width="2.4" stroke-linejoin="round"/>' +
+        '<path d="M1.5 12l-3-5 6 2M38.5 12l3-5-6 2" fill="#ffd23f" stroke="#1b1b1b" stroke-width="1.8" stroke-linejoin="round"/>' : '') +
+      '<path d="M20 4l13 5v10c0 9-6 14-13 17C13 33 7 28 7 19V9z" fill="' + r.c + '" stroke="#1b1b1b" stroke-width="3" stroke-linejoin="round"/>' +
+      '<path d="M20 7.5l10 4v7.5c0 7-4.5 11-10 13.5" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2.4"/>' +
+      EMBLEM[r.i] + '</svg></span>';
+  };
   if (typeof document === 'undefined' || !bus) return;   // node (tuning / tests): model only
 
   /* ---------- real players (cloud) ---------- */
@@ -794,7 +817,7 @@
       if (!el){
         el = document.createElement('li');
         el.className = 'lb-row';
-        el.innerHTML = '<span class="lb-rank"></span><span class="lb-name"><span class="lb-dn"></span><span class="lb-at"></span></span><span class="lb-val"></span>';
+        el.innerHTML = '<span class="lb-rank"></span><span class="lb-name"><span class="lb-rk"></span><span class="lb-dn"></span><span class="lb-at"></span></span><span class="lb-val"></span>';
         rowEls[r.id] = el;
       }
       // display name + faint @username (only when they differ)
@@ -802,6 +825,8 @@
       const dnEl = el.querySelector('.lb-dn'), atEl = el.querySelector('.lb-at');
       if (dnEl.textContent !== dn) dnEl.textContent = dn;
       if (atEl.textContent !== handle) atEl.textContent = handle;
+      const rkEl = el.querySelector('.lb-rk'), tier = stat === 'elo' ? String(LB.rank(r.value).i) : '';   // rank badge beside the name (Elo board)
+      if (rkEl.dataset.tier !== tier){ rkEl.dataset.tier = tier; rkEl.innerHTML = tier ? LB.rankBadge(r.value) : ''; }
       el.dataset.id = r.id; el.dataset.rank = i + 1;
       el.classList.toggle('me', !!r.me);
       el.classList.remove('g1', 'g2', 'g3'); if (i < 3) el.classList.add('g' + (i + 1));

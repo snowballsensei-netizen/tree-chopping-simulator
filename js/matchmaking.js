@@ -299,6 +299,9 @@
     const sec = Math.floor((performance.now() - MM.t0) / 1000);
     el.textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
   }
+  // Elo rank (TCS.leaderboard.rank / rankBadge): badge beside names
+  const badge = e => (TCS.leaderboard && TCS.leaderboard.rankBadge) ? TCS.leaderboard.rankBadge(e) : '';
+  const tierName = e => (TCS.leaderboard && TCS.leaderboard.rank) ? TCS.leaderboard.rank(e).name : '';
   function showCard(){
     const L = layer(); if (!L) return;
     if (!card){ card = document.createElement('div'); card.id = 'mm-card'; card.className = 'card-panel'; card.addEventListener('pointerdown', e => e.stopPropagation()); L.appendChild(card); }
@@ -309,7 +312,7 @@
       '<span class="mm-time outlined outlined-sm">' + t0 + '</span><button class="mm-x" title="Cancel (Esc)">×</button></div>' +
       '<div class="mm-mode"><button data-m="casual" class="' + (ranked ? '' : 'on') + '">CASUAL</button><button data-m="ranked" class="' + (ranked ? 'on' : '') + '">RANKED</button></div>' +
       (ranked
-        ? '<div class="mm-stakes outlined outlined-sm">Elo <b class="mm-elo">' + m.elo + '</b> · Win <b class="gain">+5–20</b> · Lose <b class="loss">−5–20</b></div>' +
+        ? '<div class="mm-stakes outlined outlined-sm">' + badge(m.elo) + '<span class="mm-tier">' + tierName(m.elo) + '</span> · Elo <b class="mm-elo">' + m.elo + '</b> · Win <b class="gain">+5–20</b> · Lose <b class="loss">−5–20</b></div>' +
           '<div class="mm-rec outlined outlined-sm">Ranked ' + m.rw + '–' + m.rl + ' · Peak ' + m.peak + '</div>'
         : '<div class="mm-stakes outlined outlined-sm">Win <b class="gain">+' + U.fmt(st.win) + '</b> · Lose <b class="loss">−' + U.fmt(st.lose) + '</b></div>' +
           '<div class="mm-rec outlined outlined-sm">Record ' + m.wins + '–' + m.losses + ' · Streak ' + streakTxt(m.streak) + '</div>');
@@ -324,7 +327,8 @@
       '#mm-card .mm-mode button+button{border-left:3px solid #1b1b1b}' +
       '#mm-card .mm-mode button.on{background:#ffc83a}' +
       '#mm-card .mm-elo{color:#ffe25a}' +
-      '#mm-card .mm-opelo{color:#ffe25a;font-size:.85em;margin-left:4px}';
+      '#mm-card .mm-opelo{color:#ffe25a;font-size:.85em;margin-left:4px}' +
+      '#mm-card .rk-badge{margin-right:4px;filter:drop-shadow(0 1px 0 rgba(0,0,0,.35))}';
     document.head.appendChild(st);
   })();
   function hideCard(){ if (card){ card.remove(); card = null; } clearInterval(tick); tick = null; }
@@ -359,7 +363,7 @@
     if (card){
       card.classList.add('found');
       const mode = card.querySelector('.mm-mode'); if (mode) mode.remove();
-      card.querySelector('.mm-top').innerHTML = '<span class="mm-t outlined outlined-sm">Match found!</span><span class="mm-vs outlined outlined-sm">vs <b>' + esc(bot.name) + '</b>' +
+      card.querySelector('.mm-top').innerHTML = '<span class="mm-t outlined outlined-sm">Match found!</span><span class="mm-vs outlined outlined-sm">vs ' + (ranked ? badge(bot.elo) : '') + '<b>' + esc(bot.name) + '</b>' +
         (ranked ? '<span class="mm-opelo">' + bot.elo + '</span>' : '') + '</span>';
       if (ranked){ const sk = card.querySelector('.mm-stakes'); if (sk) sk.innerHTML = 'Win <b class="gain">+' + MM.ranked_.win + '</b> · Lose <b class="loss">' + MM.ranked_.loss + '</b> Elo'; }
     }
@@ -419,9 +423,11 @@
     const m = rec();
     if (!m.live || m.live.id !== L.id) return;   // already settled (exactly once)
     if (L.ranked){
-      const dl = applyRanked(won, L.ranked), elo = rk().elo;
-      L.result = { won, amount: dl, elo };
-      const line = (dl > 0 ? '+' : '') + dl + ' Elo (' + elo + ')';
+      const was = rk().elo, dl = applyRanked(won, L.ranked), elo = rk().elo;
+      const t0 = TCS.leaderboard && TCS.leaderboard.rank ? TCS.leaderboard.rank(was) : null, t1 = t0 && TCS.leaderboard.rank(elo);
+      const move = t0 && t1.i !== t0.i ? (t1.i > t0.i ? 'up' : 'down') : '';
+      L.result = { won, amount: dl, elo, rank: t1 ? t1.name : '', move };
+      const line = (dl > 0 ? '+' : '') + dl + ' Elo (' + elo + ')' + (move === 'up' ? ' · ' + t1.name + '!' : move === 'down' ? ' · ' + t1.name : '');
       TCS.duelView.result({ won, line, msg: (won ? 'You won ' : 'You lost ') + line });
       return;
     }

@@ -321,6 +321,14 @@ New global regions are now being accounted for|Ahora se incluyen nuevas regiones
 Logs|Troncos|Toras|Bûches|Stämme|통나무|丸太
 Acorns|Bellotas|Bolotas|Glands|Eicheln|도토리|どんぐり
 Top {} · {s}|Top {} · {s}|Top {} · {s}|Top {} · {s}|Top {} · {s}|TOP {} · {s}|TOP{} · {s}
+Bronze|Bronce|Bronze|Bronze|Bronze|브론즈|ブロンズ
+Silver|Plata|Prata|Argent|Silber|실버|シルバー
+Gold|Oro|Ouro|Or|Gold|골드|ゴールド
+Platinum|Platino|Platina|Platine|Platin|플래티넘|プラチナ
+Diamond|Diamante|Diamante|Diamant|Diamant|다이아몬드|ダイヤモンド
+Master|Maestro|Mestre|Maître|Meister|마스터|マスター
+Grandmaster|Gran maestro|Grão-mestre|Grand maître|Großmeister|그랜드마스터|グランドマスター
+Champion|Campeón|Campeão|Champion|Champion|챔피언|チャンピオン
 Elo|Elo|Elo|Elo|Elo|엘로|レート
 Ranked · {s}|Clasificatoria · {s}|Ranqueada · {s}|Classé · {s}|Gewertet · {s}|랭크 · {s}|ランク戦 · {s}
 Ranked just opened - play ranked duels to get on the board!|La clasificatoria acaba de abrir: ¡juega duelos clasificatorios para entrar en la tabla!|O ranqueado acabou de abrir: jogue duelos ranqueados para entrar no ranking!|Le mode classé vient d'ouvrir : joue des duels classés pour entrer au classement !|Gewertet ist gerade gestartet - spiel gewertete Duelle, um auf die Liste zu kommen!|랭크가 막 열렸어요 - 랭크 결투를 해서 순위표에 올라가세요!|ランク戦が始まりました - ランク決闘で順位表に載ろう！
