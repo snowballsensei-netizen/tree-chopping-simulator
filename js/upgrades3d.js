@@ -11,9 +11,19 @@
   // Shadow Realm reskin: while `recolor` is on (building a D.SHADOW_UPGRADES model in dimension 2) every part colour is remapped
   // to the realm's palette (wood/red/orange -> violet-magenta, yellow -> cyan, green -> teal, blue -> indigo, greys -> lilac),
   // and bright parts glow a little.
+  // Sky Isles reskin (dimension 3, D.SKY_UPGRADES): greys -> cloud white, wood / red / orange -> warm gold, yellow -> bright gold,
+  // green -> mint, blue -> sky blue, purple -> lavender; bright parts glow softly
   let recolor = false;
   const _hsl = {}, _c = new THREE.Color();
+  function shadeSky(hex){
+    _c.setHex(hex).getHSL(_hsl);
+    const h = _hsl.h, sat = _hsl.s, l = _hsl.l;
+    if (sat < 0.15) return _c.setHSL(0.58, 0.3, Math.min(0.94, l * 0.6 + 0.4)).getHex();
+    const nh = h < 0.11 || h > 0.93 ? 0.11 : h < 0.2 ? 0.13 : h < 0.45 ? 0.42 : h < 0.7 ? 0.56 : 0.74;
+    return _c.setHSL(nh, Math.max(sat * 0.85, 0.55), Math.min(0.82, Math.max(0.55, l * 0.85 + 0.2))).getHex();
+  }
   function shade(hex){
+    if (recolor === 3) return shadeSky(hex);
     _c.setHex(hex).getHSL(_hsl);
     const h = _hsl.h, sat = _hsl.s, l = _hsl.l;
     if (sat < 0.15) return _c.setHSL(0.74, 0.32, Math.min(0.9, l * 1.05 + 0.03)).getHex();
@@ -25,10 +35,11 @@
     const nc = shade(c); _c.setHex(nc).getHSL(_hsl);
     o = Object.assign({}, o);
     if (o.emissive != null) o.emissive = shade(o.emissive);
-    else if (_hsl.l > 0.55){ o.emissive = nc; o.emissiveIntensity = 0.3; }
+    else if (_hsl.l > 0.55){ o.emissive = nc; o.emissiveIntensity = recolor === 3 ? 0.18 : 0.3; }
     return M.part(t, s, nc, o);
   }
-  const themed = id => { try { return TCS.state.loaded && TCS.state.dim() === 2 && !!TCS.data.SHADOW_UPGRADES[id]; } catch(e){ return false; } };
+  // 0 = normal look, 2 = Shadow Realm, 3 = Sky Isles (only upgrades that dimension renames)
+  const themed = id => { try { const dm = TCS.state.loaded ? TCS.state.dim() : 1, own = dm > 1 && TCS.data.DIMS[dm].upgrades; return own && own[id] ? dm : 0; } catch(e){ return 0; } };
   function buildOf(id){ const d = defs[id]; recolor = themed(id); try { return d.build(); } finally { recolor = false; } }
   const SC = () => TCS.scene;
   const PI = Math.PI;
@@ -849,7 +860,7 @@ P('box', [0.14, 0.8, 0.22, 0.05], 0x5c6670, { parent: a, pos: [0, 0, 0.98], abs:
   }
   let iconR = null, iconScene = null, iconCam = null;
   function icon(id){
-    const key = themed(id) ? id + ':shadow' : id;
+    const th = themed(id), key = th === 3 ? id + ':sky' : th ? id + ':shadow' : id;
     if (iconCache[key]) return iconCache[key];
     const d = defs[id]; if (!d) return null;
     try {

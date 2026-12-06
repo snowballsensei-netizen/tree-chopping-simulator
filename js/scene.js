@@ -106,8 +106,8 @@
       const arm = new THREE.Group(); arm.rotation.y = ang; arm.position.y = (Math.random() - .5) * 0.8; deco.add(arm);
       const len = 0.9 + Math.random() * 0.6;
       M.part('cyl', [0.16, 0.26, len, 8], species.barkDark, { pos: [SEG_R + len / 2 - 0.15, 0.15, 0], rot: [0, 0, -Math.PI / 2 + 0.45], parent: arm, abs: 0.05 });
-      const glow = species.crystal || species.shadow;   // crystal trees and Shadow Realm trees have glowing leaves
-      const leafMat = U.toon(Math.random() < .5 ? species.leaf : species.leaf2, { emissive: glow ? species.leaf : null, emissiveIntensity: species.shadow ? .4 : glow ? .25 : 0 });
+      const glow = species.crystal || species.shadow || species.sky;   // crystal, Shadow Realm and (softly) Sky Isles trees have glowing leaves
+      const leafMat = U.toon(Math.random() < .5 ? species.leaf : species.leaf2, { emissive: glow ? species.leaf : null, emissiveIntensity: species.shadow ? .4 : species.sky ? .14 : glow ? .25 : 0 });
       const lg = species.crystal ? leafGeoCrystal : species.conifer ? leafGeoCone : leafGeoRound;
       const n = 3 + (Math.random() * 3 | 0);
       for (let i = 0; i < n; i++){

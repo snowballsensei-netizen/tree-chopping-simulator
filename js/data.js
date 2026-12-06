@@ -134,6 +134,14 @@
     { id: 'voidwyrm', name: 'Void Wyrm',      rarity: 'Mythic',    chance: 0.005, mult: 5,  per: 1.5,  color: '#7ef0ff' },
     { id: 'eclipse',  name: 'Eclipse Spirit', rarity: 'Secret',    chance: 0.001, mult: 8,  per: 2,    color: '#ffd23f', secret: true }
   ];
+  // Sky Isles (Season 2) eggs: their own pets, same odds and boosts
+  const SKY_PETS = [
+    { id: 'cloudbunny', name: 'Cloud Bunny',   rarity: 'Common',    chance: 0.694, mult: 1.2, per: 0.1,  color: '#bfe6ff' },
+    { id: 'kitebird',   name: 'Kite Bird',     rarity: 'Rare',      chance: 0.25, mult: 1.5, per: 0.25, color: '#ff8a5c' },
+    { id: 'griffchick', name: 'Griffin Chick', rarity: 'Legendary', chance: 0.05, mult: 2.5, per: 0.5,  color: '#ffd23f' },
+    { id: 'skywhale',   name: 'Sky Whale',     rarity: 'Mythic',    chance: 0.005, mult: 5,  per: 1.5,  color: '#5fb8ff' },
+    { id: 'sunsprite',  name: 'Sun Sprite',    rarity: 'Secret',    chance: 0.001, mult: 8,  per: 2,    color: '#ffb020', secret: true }
+  ];
 
   /* Cosmetics. unlock = achievement id. slot: hat | face | boots */
   const COSMETICS = {
@@ -144,7 +152,8 @@
       { id: 'viking',   name: 'Viking Helmet', color: 0xb8c0c8 },
       { id: 'propeller',name: 'Propeller Cap', color: 0x3a8cff },
       { id: 'crown',    name: 'Crown',         color: 0xffd23a },
-      { id: 'founder',  name: "Founder's Crown", color: 0x8a5cff, special: 'founder' }
+      { id: 'founder',  name: "Founder's Crown", color: 0x8a5cff, special: 'founder', season: 1 },
+      { id: 'skyhalo',  name: "Sky Founder's Halo", color: 0xffd23f, special: 'founder', season: 2 }
     ],
     face: [
       { id: 'beard',    name: 'Full Beard',    color: 0x7a3f1d },
@@ -161,7 +170,8 @@
     ],
     // back slot: only shown to players who own something for it
     back: [
-      { id: 'shadowwings', name: 'Shadow Champion Wings', color: 0x9b5cff, special: 'champion' }
+      { id: 'shadowwings', name: 'Shadow Champion Wings', color: 0x9b5cff, special: 'champion', season: 1 },
+      { id: 'skywings', name: 'Sky Champion Wings', color: 0xfff6dc, special: 'champion', season: 2 }
     ]
   };
 
@@ -211,7 +221,9 @@
     c.slot = slot;
     const a = ACH.find(x => x.cosmetic === c.id);
     c.unlock = a ? a.id : null;
-    c.unlockText = a ? a.desc : c.special === 'founder' ? 'Season 1: on a Dimension 1 leaderboard' : c.special === 'champion' ? 'Season 1: top 3 on a Dimension 1 leaderboard' : '';
+    c.unlockText = a ? a.desc : !c.special ? '' : c.season === 2
+      ? (c.special === 'founder' ? 'Season 2: on a Shadow Realm leaderboard' : 'Season 2: top 3 on a Shadow Realm leaderboard')
+      : (c.special === 'founder' ? 'Season 1: on a Dimension 1 leaderboard' : 'Season 1: top 3 on a Dimension 1 leaderboard');
   }));
 
   /* Season 1: the Shadow Realm (dimension 2) opens at 9 PM Eastern, Dec 1 2026 (EST = UTC-5), the same moment everywhere.
@@ -230,8 +242,44 @@
   // Shadow Realm stage names (same stage order as STAGES)
   const SHADOW_STAGES = ['Moonlit Meadow', 'Glowtide Lake', 'Amethyst Peaks', 'Ember Hollow', 'Neon Blossom Garden', 'Frostfire Tundra', 'Void Caverns', 'Eclipse Temple'];
 
+  /* Season 2: the Sky Isles (dimension 3, save slots 6-8) open at 9 PM Eastern, Wednesday Dec 9 2026 (EST = UTC-5). The Shadow Realm
+     boards freeze then (they decide the Sky Founder's Halo / Sky Champion Wings). Tests: ?season2=now or ?season2=+N seconds (with ?local or ?emu).
+     Keep in sync with firestore.rules (leaderboard2 / leaderboard3). */
+  const SEASON2_REAL = Date.UTC(2026, 11, 10, 2, 0, 0);
+  const S2T = typeof location !== 'undefined' && /[?&](local|emu)\b/.test(location.search) && /[?&]season2=(now|\+\d+)/.exec(location.search);   // tests: now, or +N seconds from now
+  const SEASON2_AT = S2T ? (S2T[1] === 'now' ? Date.now() - 60000 : Date.now() + 1000 * +S2T[1].slice(1)) : SEASON2_REAL;
+  // Sky Isles trees: pale cloud-birch bark, pastel leaves (one pair per stage species)
+  const SKY_LEAVES = [[0x9fe6a0, 0xc8f5b0], [0xa8e8ff, 0xd6f6ff], [0x8fd9b6, 0xc2f0d8], [0xffb6a0, 0xffd6c0], [0xffc2e2, 0xffe0f0], [0xe0f4ff, 0xffffff], [0xd2c2ff, 0xb8e6ff], [0xffe27a, 0xfff1b0]];
+  // Sky Isles upgrades: same stats and ids, own names; upgrades3d.js recolours their models white / gold / sky blue
+  const SKY_UPGRADES = {
+    whetstone: 'Cloudstone', rookie: 'Sky Apprentice', steelAxe: 'Skysteel Axe', doubleBit: 'Twin Feather Axe', beaver: 'Winged Beaver',
+    chainsaw: 'Gale Chainsaw', sawmill: 'Windmill Sawmill', crew: 'Aerie Crew', flume: 'Waterfall Flume', thunderAxe: 'Stormcloud Axe',
+    robots: 'Cloud Golem Army', megafactory: 'Sky Foundry', satellite: 'Sun Satellite', giantAxe: "Sky Titan's Axe", portal: 'Rainbow Portal'
+  };
+  const SKY_STAGES = ['Breezy Meadow Isle', 'Cloudfall Lake', 'Windpeak Spires', 'Sunset Cliffs', 'Petal Drift Gardens', 'Frostcloud Heights', 'Aurora Archipelago', 'Sun Temple Summit'];
+  // per dimension: display names + reskins (1 = Dimension 1, 2 = Shadow Realm, 3 = Sky Isles)
+  const DIMS = {
+    1: { name: 'Dimension 1', short: 'DIM 1' },
+    2: { name: 'Shadow Realm', short: 'SHADOW', season: 1, stages: SHADOW_STAGES, upgrades: SHADOW_UPGRADES, pets: SHADOW_PETS },
+    3: { name: 'Sky Isles', short: 'SKY', season: 2, stages: SKY_STAGES, upgrades: SKY_UPGRADES, pets: SKY_PETS }
+  };
+  // the tree of stage i in dimension dim (Shadow Realm: obsidian bark + glowing leaves; Sky Isles: pale bark + pastel leaves)
+  function dimSpecies(sp, i, dim){
+    if (dim === 2){
+      const L = SHADOW_LEAVES[i % SHADOW_LEAVES.length];
+      return Object.assign({}, sp, { bark: 0x4a3478, barkDark: 0x2e2050, leaf: L[0], leaf2: L[1], inner: 0xc9a6ff, emissive: 0x24104a, shadow: true });
+    }
+    if (dim === 3){
+      const L = SKY_LEAVES[i % SKY_LEAVES.length];
+      return Object.assign({}, sp, { bark: 0xf2e8d8, barkDark: 0xcdbb9e, leaf: L[0], leaf2: L[1], inner: 0xfff3c8, emissive: 0x2a2410, sky: true });
+    }
+    return sp;
+  }
+
   TCS.data = {
     SEASON_AT, SEASON_REAL, SHADOW_LEAVES, SHADOW_UPGRADES, SHADOW_STAGES,
+    SEASON2_AT, SEASON2_REAL, SKY_LEAVES, SKY_UPGRADES, SKY_STAGES, SKY_PETS, DIMS, dimSpecies,
+    SPECIAL_COSMETICS: ['founder', 'shadowwings', 'skyhalo', 'skywings'],
     UPGRADES, TECH, SPECIES, SPECIES_TIER_MULT, STAGES, ECON, PERKS, PETS, SHADOW_PETS, EGG_COST: 12, PET_MAX: 5, COSMETICS, ACHIEVEMENTS: ACH,
     upgradeById: Object.fromEntries(UPGRADES.map(u => [u.id, u])),
     techById: Object.fromEntries(TECH.map(t => [t.id, t])),

@@ -347,8 +347,9 @@
     scheduler();
   }
   function playTrack(name){
-    // Shadow Realm (Season 1): every stage plays the mysterious crystal-cavern theme
+    // Shadow Realm (Season 1): every stage plays the mysterious crystal-cavern theme; Sky Isles (Season 2): the airy harp theme
     if (/^stage\d$/.test(name) && TCS.state && TCS.state.loaded && TCS.state.dim && TCS.state.dim() === 2) name = 'stage6';
+    if (/^stage\d$/.test(name) && TCS.state && TCS.state.loaded && TCS.state.dim && TCS.state.dim() === 3) name = 'stage1';
     if (!TRACKS[name]) return;
     curTrack = name; musicWanted = true;
     if (ready()) switchTo(name);

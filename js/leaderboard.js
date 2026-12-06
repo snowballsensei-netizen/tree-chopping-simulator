@@ -25,6 +25,11 @@
   // Season 1 (data.js SEASON_AT): Dimension 1 boards freeze at that moment; the Shadow Realm boards (leaderboard2) start from 0
   const SEASON_AT = (TCS.data && TCS.data.SEASON_AT) || Date.UTC(2026, 11, 2, 2, 0, 0);
   const seasonOpen = () => Date.now() >= SEASON_AT;
+  // Season 2 (data.js SEASON2_AT): the Shadow Realm boards freeze, the Sky Isles boards (leaderboard3) start from 0
+  const SEASON2_AT = (TCS.data && TCS.data.SEASON2_AT) || Date.UTC(2026, 11, 10, 2, 0, 0);
+  const season2Open = () => Date.now() >= SEASON2_AT;
+  const liveDim = () => season2Open() ? 3 : seasonOpen() ? 2 : 1;   // the board players write to now; older ones are final standings
+  const DIM_AT = { 2: SEASON_AT, 3: SEASON2_AT };
   const SHADOW_SHIFT_H = 13;
   const DAY_H = 24;
   const LOG_BOOST = 4;   // logs board: bots hold 4x more (see swing)
@@ -238,6 +243,9 @@
   // the same players in the Shadow Realm: everyone starts at 0 when it opens and joins over the first week
   const SBOTS = BASE_PARAMS.map(b => Object.assign({}, b, { id: 's' + b.i, join: Math.floor(Math.pow(h01(b.i, 4242), 2) * 8), life: b.life * 0.8,
     hpd: b.hpd * (0.7 + 0.8 * h01(b.i, 4343)), skill: Math.min(0.95, b.skill * (0.9 + 0.2 * h01(b.i, 4444))) }));
+  // ... and in the Sky Isles (Season 2): again from 0, joining over the first week, with their own fresh pace
+  const KBOTS = BASE_PARAMS.map(b => Object.assign({}, b, { id: 'k' + b.i, join: Math.floor(Math.pow(h01(b.i, 5252), 2) * 8), life: b.life * 0.8,
+    hpd: b.hpd * (0.7 + 0.8 * h01(b.i, 5353)), skill: Math.min(0.95, b.skill * (0.9 + 0.2 * h01(b.i, 5454))) }));
   // cumulative played hours at the start of day d (d days since join): integral of hpd*(floor + (1-floor) e^{-x/life})
   function cumDays(b, d){ return d <= 0 ? 0 : b.hpd * (b.floor * d + (1 - b.floor) * b.life * (1 - Math.exp(-d / b.life))); }
   function hoursAt(b, tHours){
@@ -271,12 +279,13 @@
   }
   // effective played hours (Dimension 1 includes the speed steps; elite players: their own steady pace from ELITE_H)
   function effHours(b, tHours, dim){
-    if (b.elite && dim !== 2) return tHours < ELITE_H ? 0 : b.elite.H0 + b.elite.G * (tHours - ELITE_H);
-    if (b.boost && dim !== 2 && tHours > BOOST_H) return b.boost.H0 + b.boost.G * (tHours - BOOST_H);
+    dim = dim === 3 ? 3 : dim === 2 ? 2 : 1;
+    if (b.elite && dim < 2) return tHours < ELITE_H ? 0 : b.elite.H0 + b.elite.G * (tHours - ELITE_H);
+    if (b.boost && dim < 2 && tHours > BOOST_H) return b.boost.H0 + b.boost.G * (tHours - BOOST_H);
     let H = hoursAt(b, tHours);
     // Shadow Realm bot days start 13 h before the opening (8 AM ET), so evening players start right away; only hours after it count
-    if (dim === 2) H = tHours <= SHADOW_SHIFT_H ? 0 : H - hoursAt(b, SHADOW_SHIFT_H);
-    if (dim !== 2 && tHours > SPEED_FROM_H){
+    if (dim >= 2) H = tHours <= SHADOW_SHIFT_H ? 0 : H - hoursAt(b, SHADOW_SHIFT_H);
+    if (dim < 2 && tHours > SPEED_FROM_H){
       let out = hoursAt(b, SPEED_STEPS[0][0]);
       SPEED_STEPS.forEach(([from, k], j) => {
         if (tHours <= from) return;
@@ -298,12 +307,16 @@
       acorns: Math.floor(acornsAt(R) * b.acK)
     };
   }
-  // bots-only top 50 per stat at a tick. dim 1: frozen at the Season 1 start; dim 2: hours since the Shadow Realm opened
+  // bots-only top 50 per stat at a tick. dim 1: frozen at the Season 1 start; dim 2: hours since the Shadow Realm opened (frozen at
+  // the Season 2 start); dim 3: hours since the Sky Isles opened
   const seasonTick = () => Math.floor(SEASON_AT / TICK_MS);
+  const season2Tick = () => Math.floor(SEASON2_AT / TICK_MS);
   function at(tick, dim){
-    if (dim !== 2) tick = Math.min(tick, seasonTick());
-    const t = (tick * TICK_MS - (dim === 2 ? SEASON_AT - SHADOW_SHIFT_H * 3600000 : EPOCH)) / 3600000, out = {};
-    const all = (dim === 2 ? (t > SHADOW_SHIFT_H ? SBOTS : []) : BOTS).map(b => ({ b, s: botStats(b, t, dim) })).filter(x => x.s);
+    dim = dim === 3 ? 3 : dim === 2 ? 2 : 1;
+    if (dim === 1) tick = Math.min(tick, seasonTick());
+    if (dim === 2) tick = Math.min(tick, season2Tick());
+    const t = (tick * TICK_MS - (dim >= 2 ? DIM_AT[dim] - SHADOW_SHIFT_H * 3600000 : EPOCH)) / 3600000, out = {};
+    const all = (dim >= 2 ? (t > SHADOW_SHIFT_H ? (dim === 3 ? KBOTS : SBOTS) : []) : BOTS).map(b => ({ b, s: botStats(b, t, dim) })).filter(x => x.s);
     STATS.forEach(st => {
       out[st] = all.filter(x => x.s[st] > 0).map(x => ({ id: x.b.id, name: x.b.name, value: x.s[st] }))
         .sort((a, b) => b.value - a.value || (a.id < b.id ? -1 : 1)).slice(0, TOP);
@@ -333,7 +346,8 @@
       .sort((a, b) => b.value - a.value || (a.id < b.id ? -1 : 1)).slice(0, TOP);
   }
 
-  const LB = TCS.leaderboard = { STATS, TABS, RANKED_AT, eloBoard, TICK_MS, TOP, bots: BOTS, shadowBots: SBOTS, at, tick: nowTick, SEASON_AT, seasonOpen, seasonTick, _botStats: botStats, _hoursAt: hoursAt, _rebirthsOf: rebirthsOf, _log10LogsAt: log10LogsAt, _acornsAt: acornsAt, EPOCH, ELITE_N, ELITE_H, makeHandles, kinds: NAMES.kinds, REAL_TAKEN };
+  const LB = TCS.leaderboard = { STATS, TABS, RANKED_AT, eloBoard, TICK_MS, TOP, bots: BOTS, shadowBots: SBOTS, skyBots: KBOTS, at, tick: nowTick, SEASON_AT, seasonOpen, seasonTick,
+    SEASON2_AT, season2Open, season2Tick, liveDim, _botStats: botStats, _hoursAt: hoursAt, _rebirthsOf: rebirthsOf, _log10LogsAt: log10LogsAt, _acornsAt: acornsAt, EPOCH, ELITE_N, ELITE_H, makeHandles, kinds: NAMES.kinds, REAL_TAKEN };
   // every bot name (lower-case), so nobody can sign up as one and friend requests to them look normal
   const BOT_NAMES = {}; BOTS.forEach(b => { BOT_NAMES[b.name.toLowerCase()] = b.name; });
   BOT_NAMES['gg_shanksdagoat'] = 'GG_ShanksDaGOAT';   // the rivals (see merge): nobody can sign up as them
@@ -393,18 +407,20 @@
   function statsOf(d){ return d ? { wins: Math.floor(n0(d.duelWins)), logs: n0(d.wood), rebirths: Math.floor(n0(d.stats && d.stats.rebirths)), acorns: Math.floor(n0(d.acornsEarned)) } : null; }
   // per account and dimension: max over the slots this client knows (the cached cloud slots + the live one).
   // dim 1 = slots 0-2 (board 'leaderboard'), dim 2 = slots 3-5 (the Shadow Realm saves, board 'leaderboard2')
-  const COLL = dim => dim === 2 ? 'leaderboard2' : 'leaderboard';
+  // dim 3 = slots 6-8 (the Sky Isles saves, board 'leaderboard3')
+  const COLL = dim => dim === 3 ? 'leaderboard3' : dim === 2 ? 'leaderboard2' : 'leaderboard';
+  const dimOfSlot = slot => slot >= 6 ? 3 : slot >= 3 ? 2 : 1;
   function myStats(dim){
     const cl = C(); if (!cl || !cl.uid) return null;
-    dim = dim === 2 ? 2 : 1;
-    const S = TCS.state, best = { wins: 0, logs: 0, rebirths: 0, acorns: 0 }, s0 = dim === 2 ? 3 : 0;
+    dim = dim === 3 ? 3 : dim === 2 ? 2 : 1;
+    const S = TCS.state, best = { wins: 0, logs: 0, rebirths: 0, acorns: 0 }, s0 = 3 * (dim - 1);
     const add = s => { if (s) STATS.forEach(k => { if (s[k] > best[k]) best[k] = s[k]; }); };
     const live = S.loaded && S.profile && S.profile.username === cl.username ? S.profile.slot : -1;
     for (let s = s0; s < s0 + 3; s++) if (s !== live) add(statsOf(TCS.store.getJSON('tcs_csave_' + cl.uid + '_' + s, null)));
     if (live >= s0 && live < s0 + 3) add(statsOf(S.data));   // the live slot's current values, not its (older) cached copy
     // Elo: any slot (both dimensions) that has played ranked; the best one counts
     best.elo = 0;
-    for (let s = 0; s < 6; s++){ const e = eloOf(s === live ? S.data : TCS.store.getJSON('tcs_csave_' + cl.uid + '_' + s, null)); if (e > best.elo) best.elo = e; }
+    for (let s = 0; s < 9; s++){ const e = eloOf(s === live ? S.data : TCS.store.getJSON('tcs_csave_' + cl.uid + '_' + s, null)); if (e > best.elo) best.elo = e; }
     return best;
   }
   // rules caps: whole numbers, rebirths <= 1000, acorns <= 1e8, wins <= 1e6
@@ -417,9 +433,9 @@
   // uploads to the live board: Dimension 1 until the season starts (then it's frozen), the Shadow Realm after
   LB.push = function(force){
     const cl = C(), d = db(); if (!cl || !cl.uid || !cl.username || !d) return Promise.resolve(false);
-    const dim = seasonOpen() ? 2 : 1;
+    const dim = liveDim();
     let s = myStats(dim); if (!s) return Promise.resolve(false);
-    if (dim === 2 && !STATS.some(k => s[k] > 0) && !(s.elo > 0)) return Promise.resolve(true);   // not in the Shadow Realm yet
+    if (dim >= 2 && !STATS.some(k => s[k] > 0) && !(s.elo > 0)) return Promise.resolve(true);   // not in the Shadow Realm yet
     s = clampStats(s);
     const key = JSON.stringify(s) + cl.uid + dim;
     if (!force && key === lastSent) return Promise.resolve(true);
@@ -452,11 +468,11 @@
   async function adminBackfill(){
     const cl = C(), d = db(); if (!cl || !cl.admin || !d || Date.now() - lastFill < 2 * 60000) return 0;
     lastFill = Date.now();
-    const F = fb().F, best = {}, dim = seasonOpen() ? 2 : 1, coll = COLL(dim);
+    const F = fb().F, best = {}, dim = liveDim(), coll = COLL(dim);
     try {
       (await F.getDocs(F.query(F.collectionGroup(d, 'slots'), F.limit(1000)))).forEach(doc => {
         const v = doc.data(); if (!v || !v.uid || !v.username) return;
-        if ((v.slot >= 3 ? 2 : 1) !== dim) return;   // only the live board's dimension (Dimension 1 is frozen once the season starts)
+        if (dimOfSlot(v.slot) !== dim) return;   // only the live board's dimension (Dimension 1 is frozen once the season starts)
         let data = null; try { data = JSON.parse(v.data); } catch(e){}
         const s = statsOf(data) || { wins: 0, logs: n0(v.wood), rebirths: Math.floor(n0(v.rebirths)), acorns: 0 };
         const b = best[v.uid] || (best[v.uid] = { username: v.username, wins: 0, logs: 0, rebirths: 0, acorns: 0 });
@@ -488,8 +504,8 @@
   // (their own game re-uploads exact numbers once it applies the grant)
   LB.adminAdjusted = async function(uid, kind, n, slot){
     const cl = C(), d = db(); if (!cl || !cl.admin || !d || !uid || uid === cl.uid) return false;
-    const dim = slot >= 3 ? 2 : 1;
-    if ((dim === 2) !== seasonOpen()) return false;   // only the live board (Dimension 1 is frozen after the season starts)
+    const dim = dimOfSlot(slot);
+    if (dim !== liveDim()) return false;   // only the live board (Dimension 1 is frozen after the season starts)
     const F = fb().F, ref = F.doc(d, COLL(dim), uid);
     try {
       const snap = await F.getDoc(ref); if (!snap.exists()) { LB.adminBackfill(true); return false; }
@@ -636,7 +652,7 @@
       rows = rows.filter(r => r.uid !== meUid);
       if (mine[stat] > 0) rows.push({ id: 'u_' + meUid, uid: meUid, name: cl.username, value: mine[stat], me: true });
     }
-    if (dim === 2 && !frozen) RIVALS.forEach(R => {
+    if (dim >= 2 && dim === liveDim() && !frozen) RIVALS.forEach(R => {
       rows = rows.filter(r => !(r.name && r.name.toLowerCase() === R.name.toLowerCase()));
       const y = rows.find(r => r.name && r.name.toLowerCase() === R.of);
       const vals = rows.map(r => r.value).sort((a, b) => b - a), yi = y ? vals.indexOf(y.value) : -1;
@@ -651,61 +667,71 @@
   }
   LB._merge = merge;
 
-  /* ---------- Season 1 awards ----------
-     Everyone on a Dimension 1 board (top 50, any stat) when the season starts gets the Founder's Crown; the top 3 also get the
-     Shadow Champion Wings. Ranks come from the frozen boards (bots at the season tick + stored entries, which the rules stop
-     updating at that moment), so every client computes the same result. Stored per account: localStorage tcs_s1_<uid>. */
-  const AWARD_KEY = uid => 'tcs_s1_' + uid;
-  LB.awardsFor = function(uid, realByStat){   // pure: {stat: rows} -> {founder, champion, ranks: {stat: rank}}
-    const out = { founder: false, champion: false, ranks: {} }, bots = at(seasonTick(), 1);
+  /* ---------- season awards ----------
+     Season 1: everyone on a Dimension 1 board (top 50, any stat) when the season starts gets the Founder's Crown; the top 3 also get
+     the Shadow Champion Wings. Season 2: the same from the Shadow Realm boards -> the Sky Founder's Halo / Sky Champion Wings.
+     Ranks come from the frozen boards (bots at the season tick + stored entries, which the rules stop updating at that moment),
+     so every client computes the same result. Stored per account: localStorage tcs_s1_<uid> / tcs_s2_<uid>. */
+  const SEASONS = {
+    1: { open: seasonOpen, tick: seasonTick, dim: 1, coll: 'leaderboard', key: 'tcs_s1_', toast: 'tcs_s1toast_', crown: 'founder', wings: 'shadowwings',
+      champTitle: 'Top 3 in Dimension 1!', founderTitle: 'Dimension 1 leaderboard!',
+      champBody: "You earned the Shadow Champion Wings + the Founder's Crown - no one else will ever have them.", founderBody: "You earned the Founder's Crown - no one else will ever have it." },
+    2: { open: season2Open, tick: season2Tick, dim: 2, coll: 'leaderboard2', key: 'tcs_s2_', toast: 'tcs_s2toast_', crown: 'skyhalo', wings: 'skywings',
+      champTitle: 'Top 3 in the Shadow Realm!', founderTitle: 'Shadow Realm leaderboard!',
+      champBody: "You earned the Sky Champion Wings + the Sky Founder's Halo - no one else will ever have them.", founderBody: "You earned the Sky Founder's Halo - no one else will ever have it." }
+  };
+  LB.SEASONS = SEASONS;
+  LB.awardsFor = function(uid, realByStat, season){   // pure: {stat: rows} -> {founder, champion, season, ranks: {stat: rank}}
+    const Z = SEASONS[season || 1], out = { founder: false, champion: false, season: season || 1, ranks: {} }, bots = at(Z.tick(), Z.dim);
     STATS.forEach(st => {
       const real = (realByStat[st] || []).map(r => Object.assign({}, r));
-      const m = merge(bots[st], real, st, 1, true);
+      const m = merge(bots[st], real, st, Z.dim, true);
       const i = m.rows.findIndex(r => r.uid === uid);
       if (i >= 0){ out.ranks[st] = i + 1; out.founder = true; if (i < 3) out.champion = true; }
     });
     return out;
   };
-  let awardBusy = null;
-  LB.checkAwards = function(){
-    const cl = C(), d = db();
-    if (!cl || !cl.uid || !d || !seasonOpen()) return Promise.resolve(null);
-    const have = TCS.store.getJSON(AWARD_KEY(cl.uid), null);
-    if (have) return Promise.resolve(have);
-    if (awardBusy) return awardBusy;
+  const awardBusy = {};
+  LB.checkAwards = function(season){
+    season = season || 1;
+    const Z = SEASONS[season], cl = C(), d = db();
+    if (!cl || !cl.uid || !d || !Z.open()) return Promise.resolve(null);
+    const have = TCS.store.getJSON(Z.key + cl.uid, null);
+    if (have) return Promise.resolve(Object.assign({ season }, have));
+    if (awardBusy[season]) return awardBusy[season];
     const F = fb().F, uid = cl.uid, real = {};
-    awardBusy = Promise.all(STATS.map(st => F.getDocs(F.query(F.collection(d, 'leaderboard'), F.orderBy(st, 'desc'), F.limit(TOP)))
+    awardBusy[season] = Promise.all(STATS.map(st => F.getDocs(F.query(F.collection(d, Z.coll), F.orderBy(st, 'desc'), F.limit(TOP)))
       .then(qs => { real[st] = rowsOf(qs, st); })))
-      .then(() => { const a = LB.awardsFor(uid, real); a.at = Date.now(); TCS.store.setJSON(AWARD_KEY(uid), a); return a; })
+      .then(() => { const a = LB.awardsFor(uid, real, season); a.at = Date.now(); TCS.store.setJSON(Z.key + uid, a); return a; })
       .catch(e => { console.warn('season awards', e && e.code); return null; })
-      .finally(() => { awardBusy = null; });
-    return awardBusy;
+      .finally(() => { awardBusy[season] = null; });
+    return awardBusy[season];
   };
-  // put the earned cosmetics into the loaded save (every profile, both dimensions) and celebrate once
+  // put the earned cosmetics into the loaded save (the profile's every dimension gets them through the portal) and celebrate once
   function applyAwards(a){
     const S = TCS.state, cl = C();
     if (!a || !S || !S.loaded || !(a.founder || a.champion)) return;
-    const c = S.data.cosmetics; let fresh = false;
-    if (a.founder && !c.founder){ c.founder = true; fresh = true; }
-    if (a.champion && !c.shadowwings){ c.shadowwings = true; fresh = true; }
+    const Z = SEASONS[a.season || 1], c = S.data.cosmetics; let fresh = false;
+    if (a.founder && !c[Z.crown]){ c[Z.crown] = true; fresh = true; }
+    if (a.champion && !c[Z.wings]){ c[Z.wings] = true; fresh = true; }
     if (!fresh) return;
     S.save();
     bus.emit('seasonAward', a);
-    const seen = 'tcs_s1toast_' + (cl ? cl.uid : 'local');
+    const seen = Z.toast + (cl ? cl.uid : 'local');
     if (TCS.store.get(seen)) return;
     TCS.store.set(seen, '1');
-    try { TCS.ui.toast('<b>' + (a.champion ? 'Top 3 in Dimension 1!' : 'Dimension 1 leaderboard!') + '</b><br><small>You earned ' +
-      (a.champion ? "the Shadow Champion Wings + the Founder's Crown" : "the Founder's Crown") + ' - no one else will ever have ' + (a.champion ? 'them' : 'it') + '.</small>'); } catch(e){}
+    try { TCS.ui.toast('<b>' + (a.champion ? Z.champTitle : Z.founderTitle) + '</b><br><small>' + (a.champion ? Z.champBody : Z.founderBody) + '</small>'); } catch(e){}
     try { TCS.audio.play('achievement'); } catch(e){}
   }
   LB._applyAwards = applyAwards;
-  // hand-granted Season 1 awards (players the automatic check missed), by account username
-  const GRANTED = { yatzy7521: { founder: true, champion: true } };
+  // hand-granted season awards (players the automatic check missed), by account username
+  const GRANTED = { yatzy7521: { founder: true, champion: true, season: 1 } };
   const awardsNow = () => {
     if (!seasonOpen()) return;
     const cl = C(), g = cl && cl.username && GRANTED[String(cl.username).toLowerCase()];
     if (g) applyAwards(g);
-    LB.checkAwards().then(applyAwards);
+    LB.checkAwards(1).then(applyAwards);
+    if (season2Open()) LB.checkAwards(2).then(applyAwards);
   };
   bus.on('load', () => setTimeout(awardsNow, 1500));
   setInterval(() => { if (TCS.state && TCS.state.loaded) awardsNow(); }, 60000);   // a game left open across the season start
@@ -725,7 +751,10 @@
 
   let card, listEl, titleEl, meEl, btn, dimBtn, tab = 'logs', view = 0, shown = {}, timer = null, lastScroll = 0, pending = false, curTick = null, rowEls = {};
   // which dimension's boards are shown: before the season only Dimension 1; after it the Shadow Realm by default, Dimension 1 = final standings
-  const viewDim = () => !seasonOpen() ? 1 : (view || 2);
+  // which dimension's boards are shown: the live one by default; the switch cycles through the older (frozen) ones
+  const viewDim = () => view && view <= liveDim() ? view : liveDim();
+  const nextDim = () => { const d = viewDim(), L = liveDim(); return d === L ? L - 1 : d === 1 ? L : d - 1; };
+  const DIM_SHORT = { 1: 'DIM 1', 2: 'SHADOW', 3: 'SKY' }, DIM_NAME = { 1: 'Dimension 1', 2: 'Shadow Realm', 3: 'Sky Isles' };
   try { const t = localStorage.getItem('tcs_lb_tab'); if (TABS.indexOf(t) >= 0) tab = t; } catch(e){}
 
   function menuVisible(){ const m = document.getElementById('menu-root'); return !!(m && m.style.display !== 'none' && card && card.isConnected); }
@@ -749,7 +778,7 @@
     card.querySelectorAll('.lb-tab').forEach(b => b.onclick = () => { click(); LB.select(b.dataset.stat); });
     card.querySelector('.lb-x').onclick = () => { click(); LB.close(); };
     dimBtn = card.querySelector('.lb-dim');
-    dimBtn.onclick = () => { click(); view = viewDim() === 2 ? 1 : 2; rowEls = {}; listEl.innerHTML = ''; listEl.scrollTop = 0; LB.refresh(true); };
+    dimBtn.onclick = () => { click(); view = nextDim(); rowEls = {}; listEl.innerHTML = ''; listEl.scrollTop = 0; LB.refresh(true); };
     btn.onclick = () => { click(); LB.open(); };
     listEl.addEventListener('scroll', () => { lastScroll = performance.now(); }, { passive: true });
     listEl.addEventListener('pointerdown', () => { lastScroll = performance.now(); });
@@ -788,7 +817,7 @@
     if (!build()) return;
     const my = ++gen;
     const tk = nowTick() + (LB._offset || 0);
-    const stat = tab, elo = stat === 'elo', dim = elo ? 2 : viewDim(), frozen = !elo && dim === 1 && seasonOpen();
+    const stat = tab, elo = stat === 'elo', dim = elo ? liveDim() : viewDim(), frozen = !elo && dim < liveDim();
     const bots = elo ? eloBoard(tk) : at(tk, dim)[stat];
     const real = await fetchReal(stat, dim);
     if (C()) await Promise.race([watchNames(), new Promise(r => setTimeout(r, 2000))]);
@@ -803,10 +832,12 @@
   function render(m, stat, dim, frozen){
     card.dataset.stat = stat; card.dataset.dim = dim;
     dimBtn.hidden = !seasonOpen() || stat === 'elo';   // one ranked board for both dimensions
-    dimBtn.textContent = dim === 2 ? 'DIM 1' : 'SHADOW';
-    dimBtn.title = dim === 2 ? 'Dimension 1 final standings' : 'Shadow Realm';
+    const nd = nextDim();
+    dimBtn.textContent = DIM_SHORT[nd];
+    dimBtn.title = nd < liveDim() ? DIM_NAME[nd] + ' final standings' : DIM_NAME[nd];
+    dimBtn.dataset.to = nd;
     card.querySelectorAll('.lb-tab').forEach(b => { const on = b.dataset.stat === stat; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
-    titleEl.innerHTML = '<i>' + ICON(stat) + '</i>' + (stat === 'elo' ? 'Ranked · ' : dim === 2 ? 'Shadow Realm · ' : frozen ? 'Dimension 1 final · ' : 'Top 50 · ') + TITLES[stat];
+    titleEl.innerHTML = '<i>' + ICON(stat) + '</i>' + (stat === 'elo' ? 'Ranked · ' : dim === 3 ? 'Sky Isles · ' : dim === 2 ? (frozen ? 'Shadow Realm final · ' : 'Shadow Realm · ') : frozen ? 'Dimension 1 final · ' : 'Top 50 · ') + TITLES[stat];
     // FLIP: remember old positions
     const before = {}; Object.keys(rowEls).forEach(id => { before[id] = rowEls[id].offsetTop; });
     const oldRank = {}; Object.keys(rowEls).forEach(id => oldRank[id] = +rowEls[id].dataset.rank);
@@ -849,7 +880,7 @@
       }
       if (oldRank[r.id] > +el.dataset.rank){ el.classList.remove('up'); void el.offsetWidth; el.classList.add('up'); }
     });
-    if (!m.rows.length){ meEl.hidden = false; meEl.textContent = stat === 'elo' ? 'Ranked just opened - play ranked duels to get on the board!' : dim === 2 ? 'The Shadow Realm just opened - be the first on the board!' : 'No one here yet'; return; }
+    if (!m.rows.length){ meEl.hidden = false; meEl.textContent = stat === 'elo' ? 'Ranked just opened - play ranked duels to get on the board!' : dim === 3 ? 'The Sky Isles just opened - be the first on the board!' : dim === 2 ? 'The Shadow Realm just opened - be the first on the board!' : 'No one here yet'; return; }
     if (m.me && !m.me.rank && m.me.value > 0){
       const v = m.me.value, one = v === 1, unit = { wins: one ? 'duel win' : 'duel wins', logs: one ? 'log' : 'logs', rebirths: one ? 'rebirth' : 'rebirths', acorns: one ? 'acorn' : 'acorns', elo: 'Elo' }[stat] || '';
       meEl.hidden = false; meEl.textContent = 'You · ' + fmtV(v) + ' ' + unit + ' · not in top 50 yet';

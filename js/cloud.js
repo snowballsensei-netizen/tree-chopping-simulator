@@ -142,7 +142,7 @@
 
   // upload a local account's 3 slots into the new cloud account
   async function migrateLocal(username){
-    for (let s = 0; s < 6; s++){
+    for (let s = 0; s < 9; s++){
       const d = store.getJSON('tcs_save_' + username.toLowerCase() + '_' + s, null);
       if (!d || typeof d !== 'object') continue;
       store.setJSON(ckey(C.uid, s), d);
@@ -190,7 +190,7 @@
       const cloud = {}; qs.forEach(d => cloud[d.id] = d.data());
       if (uid !== C.uid) return false;
       let changed = false;
-      for (let s = 0; s < 6; s++) changed = reconcile(uid, s, cloud[s]) || changed;
+      for (let s = 0; s < 9; s++) changed = reconcile(uid, s, cloud[s]) || changed;
       setOnline(true);
       return changed;
     } catch(e){ setOnline(false); return false; }
@@ -273,7 +273,7 @@
     const S = TCS.state, rows = [];
     const add = d => {
       const self = d.uid === C.uid && S.profile && S.profile.slot === d.slot && S.loaded;
-      rows.push({ key: d.uid, username: d.username, slot: d.slot, name: d.profileName + (d.slot >= 3 ? ' (Shadow)' : ''), wood: self ? S.data.wood : d.wood, self });
+      rows.push({ key: d.uid, username: d.username, slot: d.slot, name: d.profileName + (d.slot >= 6 ? ' (Sky)' : d.slot >= 3 ? ' (Shadow)' : ''), wood: self ? S.data.wood : d.wood, self });
     };
     query = String(query || '').trim().toLowerCase();
     if (query){

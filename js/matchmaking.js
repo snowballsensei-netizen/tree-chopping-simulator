@@ -89,6 +89,12 @@
     const rc = rng(0x5ad0c0);
     BOTS.forEach(b => { if (rc() < 0.08){ const p = b.cos.split('|'); p[0] = 'founder'; b.cos = p.join('|'); } });
     [137, 611].forEach(k => { const b = BOTS[k], p = b.cos.split('|'); p[0] = 'founder'; p[3] = 'shadowwings'; b.cos = p.join('|'); b.style = 'fast'; b.rate = 42; b.champion = true; });
+    // Season 2 looks (once it starts): ~7% wear the Sky Founder's Halo instead; two Shadow Realm champions have the Sky Champion Wings
+    if (TCS.data.SEASON2_AT && Date.now() >= TCS.data.SEASON2_AT){
+      const r2 = rng(0x5ad0c2);
+      BOTS.forEach(b => { if (r2() < 0.07){ const p = b.cos.split('|'); p[0] = 'skyhalo'; b.cos = p.join('|'); } });
+      [42, 388].forEach(k => { const b = BOTS[k], p = b.cos.split('|'); p[0] = 'skyhalo'; p[3] = 'skywings'; b.cos = p.join('|'); b.style = 'fast'; b.rate = 42; b.champion = true; });
+    }
     KINDS = H.kinds;
   })();
   TCS.mmBots = {
@@ -214,9 +220,9 @@
       bot = { name: b.name, stage: b.stage, cos: b.cos.split('|').slice(0, 3).join('|') };   // their own looks, minus any wings
     }
     if (e >= 600){
-      const p = bot.cos.split('|');
-      if (r() < clamp(0.5 + (e - 600) / 800, 0.5, 0.85)) p[0] = 'founder';
-      if (e >= 800 && p[0] === 'founder' && r() < 0.25) p[3] = 'shadowwings';
+      const p = bot.cos.split('|'), s2 = TCS.data.SEASON2_AT && Date.now() >= TCS.data.SEASON2_AT;
+      if (r() < clamp(0.5 + (e - 600) / 800, 0.5, 0.85)) p[0] = s2 && r() < 0.5 ? 'skyhalo' : 'founder';   // Season 2: half the crowns are Sky halos
+      if (e >= 800 && p[0] && r() < 0.25) p[3] = p[0] === 'skyhalo' ? 'skywings' : 'shadowwings';
       bot.cos = p.join('|');
     }
     return Object.assign(bot, { elo: e, skill: r() * 2 - 1, style: 'streak' });

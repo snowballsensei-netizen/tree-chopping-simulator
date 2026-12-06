@@ -5,8 +5,16 @@
   const TCS = window.TCS, KEY = 'tcs_patch_seen';
   // Season 1 notes appear (as a new update) only once the season has started (data.js SEASON_AT)
   const S1 = !!(TCS.data && Date.now() >= TCS.data.SEASON_AT);
-  const VERSION = S1 ? '2026-12-01-s1' : '2026-11-30b';
-  const NOTES = (S1 ? [
+  const S2 = !!(TCS.data && TCS.data.SEASON2_AT && Date.now() >= TCS.data.SEASON2_AT);
+  const VERSION = S2 ? '2026-12-09-s2' : S1 ? '2026-12-01-s1' : '2026-11-30b';
+  const NOTES = (S2 ? [
+    ['☁️', 'Season 2: the Sky Isles', 'A third dimension is open - tap the portal. Everyone starts at 0%, your other progress stays safe'],
+    ['🥚', 'Sky Egg', 'Hatch the Cloud Bunny, Kite Bird, Griffin Chick, the Mythic Sky Whale... and something secret'],
+    ['🪓', 'Sky upgrades', 'Upgrades get new Sky Isles names and looks, from the Cloudstone to the Rainbow Portal'],
+    ['😇', "Sky Founder's Halo", 'Everyone who was on a Shadow Realm leaderboard when Season 2 started got an exclusive halo'],
+    ['🕊️', 'Sky Champion Wings', 'The top 3 of every Shadow Realm leaderboard also got golden-white wings no one else will ever have'],
+    ['🏅', 'Ranked duels', 'Play ranked duels and climb the Elo leaderboard']
+  ] : []).concat(S1 ? [
     ['🌙', 'Season 1: the Shadow Realm', 'A new dimension is open - tap the portal. Everyone starts at 0%, your old progress stays safe'],
     ['👑', "Founder's Crown", 'Everyone who was on a Dimension 1 leaderboard when Season 1 started got an exclusive crown'],
     ['🪽', 'Shadow Champion Wings', 'The top 3 of every Dimension 1 leaderboard also got glowing wings no one else will ever have']

@@ -714,7 +714,10 @@ async function snapshot(page) {
       await pg.waitForFunction(() => window.TCS && TCS.ready && TCS.state.loaded, null, { timeout: 30000 });
       await pg.waitForTimeout(1200);
       await pg.evaluate(() => { TCS.state.data.wood = 4321; TCS.state.save(); });
-      await pg.click('.portal-btn'); await pg.waitForSelector('#portal-card .pc-go'); await pg.click('#portal-card .pc-go');
+      await pg.click('.portal-btn'); await pg.waitForSelector('#portal-card .pc-dest.d2');
+      check('travel card: Shadow Realm open, Sky Isles locked with a countdown', await pg.evaluate(() => { const c = document.querySelector('#portal-card');
+        const s = c.querySelector('.pc-dest.d3'); return !c.querySelector('.pc-dest.d2').disabled && !!s && s.disabled && /\d/.test(s.textContent); }));
+      await pg.click('#portal-card .pc-dest.d2');
       await pg.waitForFunction(() => TCS.state.loaded && TCS.state.dim() === 2 && !TCS.portal.busy, null, { timeout: 8000 }).catch(() => {});
       await pg.waitForTimeout(800);
       const sh = await pg.evaluate(() => ({ dim: TCS.state.dim(), slot: TCS.state.profile.slot, wood: TCS.state.data.wood, rb: TCS.state.data.stats.rebirths,

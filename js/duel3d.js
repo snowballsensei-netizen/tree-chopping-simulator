@@ -19,13 +19,12 @@
     return out;
   }
   // the stage's tree species; in the Shadow Realm the same recolour as state.species() (obsidian bark, glowing leaves)
-  function speciesOf(i, shadow){
+  function speciesOf(i, look){
     const D = TCS.data, sp = D.SPECIES[i];
-    if (!shadow || !D.SHADOW_LEAVES) return sp;
-    const L = D.SHADOW_LEAVES[i % D.SHADOW_LEAVES.length];
-    return Object.assign({}, sp, { bark: 0x4a3478, barkDark: 0x2e2050, leaf: L[0], leaf2: L[1], inner: 0xc9a6ff, emissive: 0x24104a, shadow: true });
+    if (look === true) look = 2;
+    return look > 1 && D.dimSpecies ? D.dimSpecies(sp, i, look) : sp;   // same recolour as state.species()
   }
-  const inShadow = () => { try { return !!(TCS.state && TCS.state.loaded && TCS.state.dim() === 2); } catch(e){ return false; } };
+  const inShadow = () => { try { return TCS.state && TCS.state.loaded ? TCS.state.dim() : 1; } catch(e){ return 1; } };   // the duel's look: 1 | 2 | 3
   function build(o){
     const stage = ((o.stage | 0) % 8 + 8) % 8, shadow = inShadow();
     const scene = new THREE.Scene();

@@ -73,16 +73,18 @@
       const tier = Math.floor(i / D.SPECIES.length);
       const out = Object.assign({}, sp, { tier, index: i, totalMult: sp.mult * Math.pow(D.SPECIES_TIER_MULT, tier),
         displayName: sp.name + (tier ? ' ' + roman(tier + 1) : '') });
-      if (S.dim() === 2){   // Shadow Realm: obsidian bark, glowing leaves, violet heartwood
-        const L = D.SHADOW_LEAVES[i % D.SHADOW_LEAVES.length];
-        Object.assign(out, { bark: 0x4a3478, barkDark: 0x2e2050, leaf: L[0], leaf2: L[1], inner: 0xc9a6ff, emissive: 0x24104a, shadow: true,
-          displayName: 'Shadow ' + out.displayName });
-      }
+      const dm = S.dim();   // Shadow Realm: obsidian bark, glowing leaves; Sky Isles: pale bark, pastel leaves (data.js dimSpecies)
+      if (dm > 1) return Object.assign(D.dimSpecies(out, i, dm), { displayName: (dm === 2 ? 'Shadow ' : 'Sky ') + out.displayName });
       return out;
     },
-    // dimensions: profile slots 0-2 are Dimension 1, slots 3-5 the same profiles' Shadow Realm saves (Season 1)
-    dim(){ return S.profile && S.profile.slot >= 3 ? 2 : 1; },
+    // dimensions: profile slots 0-2 are Dimension 1, slots 3-5 the same profiles' Shadow Realm saves (Season 1),
+    // slots 6-8 their Sky Isles saves (Season 2)
+    dim(){ return S.profile ? S.dimOf(S.profile.slot) : 1; },
+    dimOf(slot){ return slot >= 6 ? 3 : slot >= 3 ? 2 : 1; },
     seasonOpen(){ return Date.now() >= D.SEASON_AT; },
+    season2Open(){ return Date.now() >= D.SEASON2_AT; },
+    dimOpen(dm){ return dm === 1 || (dm === 2 && S.seasonOpen()) || (dm === 3 && S.season2Open()); },
+    dimInfo(dm){ return D.DIMS[dm || S.dim()] || D.DIMS[1]; },
     acornMult(){ return 1 + D.ACORN_BONUS * S.data.acornsEarned; },
     // late-stage production boost: grows with the stage like the cost taper does, so late stages don't become a wall
     // (total = max(acornMult, GROWTH^m / (1 + EASE*m)), m = stage - FROM: only kicks in once linear acorns fall behind)
@@ -95,7 +97,7 @@
         (S.coffeeActive() ? D.COFFEE_MULT : 1) * S.techMult('all') * S.petMult();
     },
     // pets from eggs (eggs.js): every hatched pet multiplies production, more with each duplicate level
-    petList(){ return S.dim() === 2 ? TCS.data.SHADOW_PETS : TCS.data.PETS; },
+    petList(){ return S.dimInfo().pets || TCS.data.PETS; },
     petMult(){ const P = S.petList(), p = S.data.pets || {}; let m = 1; if (P) P.forEach(x => { const l = p[x.id] || 0; if (l > 0) m *= x.mult + x.per * (l - 1); }); return m; },
     techMult(target){
       let m = 1;
@@ -122,20 +124,21 @@
 
     /* ---------- shop ---------- */
     // stage cost scaling: species mult x hardness^stage, so bonuses never make a later stage faster
-    costMult(){ const n = S.data.speciesIndex, k = D.STAGE_TAPER_FROM; return S.species().totalMult * Math.pow(D.STAGE_HARDNESS, Math.min(n, k)) * Math.pow(D.STAGE_TAPER, Math.max(0, n - k)) * Math.pow(S.petMult(), D.PET_COST_EXP || 0) * (S.dim() === 2 ? D.SHADOW_COST || 1 : 1); },
+    costMult(){ const n = S.data.speciesIndex, k = D.STAGE_TAPER_FROM; return S.species().totalMult * Math.pow(D.STAGE_HARDNESS, Math.min(n, k)) * Math.pow(D.STAGE_TAPER, Math.max(0, n - k)) * Math.pow(S.petMult(), D.PET_COST_EXP || 0) * (S.dim() > 1 ? D.SHADOW_COST || 1 : 1); },
     stage(i){
       if (i === undefined) i = S.data.speciesIndex;
       const st = D.STAGES[i % D.STAGES.length], tier = Math.floor(i / D.STAGES.length);
-      return { name: (S.dim() === 2 ? D.SHADOW_STAGES[i % D.STAGES.length] : st.name) + (tier ? ' ' + roman(tier + 1) : ''), species: st.species, index: i, tier };
+      const own = S.dimInfo().stages;
+      return { name: (own ? own[i % D.STAGES.length] : st.name) + (tier ? ' ' + roman(tier + 1) : ''), species: st.species, index: i, tier };
     },
     // upgrade display name: the Shadow Realm renames some (D.SHADOW_UPGRADES)
     // achievement name + description; "own" achievements name the upgrade, so the Shadow Realm shows its own upgrade names
     achText(a){
-      if (!a || a.stat.indexOf('own:') !== 0 || S.dim() !== 2) return { name: a && a.name, desc: a && a.desc };
+      if (!a || a.stat.indexOf('own:') !== 0 || S.dim() === 1) return { name: a && a.name, desc: a && a.desc };
       const id = a.stat.slice(4), n = S.upName(id);
       return { name: n + (a.n > 1 ? ' x' + a.n : ''), desc: 'Own ' + a.n + ' ' + n };
     },
-    upName(id){ const u = D.upgradeById[id]; return (S.dim() === 2 && D.SHADOW_UPGRADES[id]) || (u && u.name) || id; },
+    upName(id){ const u = D.upgradeById[id], own = S.dimInfo().upgrades; return (own && own[id]) || (u && u.name) || id; },
     maxLevel(id){ return D.upgradeById[id].max; },
     isMaxed(id){ return (S.data.owned[id] || 0) >= D.upgradeById[id].max; },
     maxedCount(){ return D.UPGRADES.filter(u => S.isMaxed(u.id)).length; },
@@ -255,7 +258,7 @@
 
     /* ---------- rebirth ---------- */
     // Moving to the next stage needs (nearly) every upgrade maxed: at most REBIRTH_ALLOWED_UNMAXED not maxed.
-    allowedUnmaxed(){ return D.REBIRTH_ALLOWED_UNMAXED + (S.dim() === 2 ? D.SHADOW_EXTRA_UNMAXED || 0 : 0); },
+    allowedUnmaxed(){ return D.REBIRTH_ALLOWED_UNMAXED + (S.dim() > 1 ? D.SHADOW_EXTRA_UNMAXED || 0 : 0); },
     canRebirth(){ return S.unmaxedCount() <= S.allowedUnmaxed(); },
     // Acorns: fixed per stage cleared (grows with the stage) + a bonus per upgrade maxed beyond the rule, x Seed Bank.
     acornsOnRebirth(){
@@ -369,7 +372,7 @@
     },
     deleteSlot(username, slot){
       store.remove(S.key(username, slot)); if (TCS.cloud && TCS.cloud.uid) TCS.cloud.onDelete(slot);
-      if (slot < 3 && store.get(S.key(username, slot + 3)) !== null) S.deleteSlot(username, slot + 3);   // a profile's Shadow Realm save goes with it
+      if (slot < 3) [3, 6].forEach(k => { if (store.get(S.key(username, slot + k)) !== null) S.deleteSlot(username, slot + k); });   // its Shadow Realm / Sky Isles saves go with it
     },
     renameSlot(username, slot, name){
       const d = store.getJSON(S.key(username, slot), null); if (!d) return false;
@@ -424,10 +427,10 @@
       if (TCS.cloud && TCS.cloud.active) return TCS.cloud.adminTargets(query); // Promise of rows (key = uid)
       const out = [];
       TCS.accounts.list().forEach(a => {
-        for (let slot = 0; slot < 6; slot++){
+        for (let slot = 0; slot < 9; slot++){
           const self = S.profile && S.profile.username.toLowerCase() === a.username.toLowerCase() && S.profile.slot === slot;
           const d = self ? S.data : store.getJSON(S.key(a.username, slot), null);
-          if (d) out.push({ username: a.username, slot, name: (d.profileName || ('Profile ' + (slot % 3 + 1))) + (slot >= 3 ? ' (Shadow)' : ''), wood: d.wood || 0, self });
+          if (d) out.push({ username: a.username, slot, name: (d.profileName || ('Profile ' + (slot % 3 + 1))) + (slot >= 6 ? ' (Sky)' : slot >= 3 ? ' (Shadow)' : ''), wood: d.wood || 0, self });
         }
       });
       return out;

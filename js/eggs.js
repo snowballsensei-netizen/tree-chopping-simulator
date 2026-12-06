@@ -7,9 +7,10 @@
 (function(){
   const TCS = window.TCS, bus = TCS.bus, D = TCS.data, U = TCS.util;
   const S = () => TCS.state;
-  const byId = Object.fromEntries(D.PETS.concat(D.SHADOW_PETS || []).map(p => [p.id, p]));
+  const byId = Object.fromEntries(D.PETS.concat(D.SHADOW_PETS || [], D.SKY_PETS || []).map(p => [p.id, p]));
   const LIST = () => S().petList ? S().petList() : D.PETS;   // the Shadow Realm hatches its own pets (D.SHADOW_PETS)
   const shadowDim = () => { try { return S().loaded && S().dim() === 2; } catch(e){ return false; } };
+  const skyDim = () => { try { return S().loaded && S().dim() === 3; } catch(e){ return false; } };   // the Sky Isles hatch D.SKY_PETS
 
   /* ---------- logic ---------- */
   const pets = () => { const d = S().data; if (!d.pets || typeof d.pets !== 'object') d.pets = {}; return d.pets; };
@@ -70,9 +71,15 @@
     moonbat: g('<path d="M14 18C9 10 3 12 2 19c3-2 5-1 6 2 1-3 4-3 6-3zM26 18c5-8 11-6 12 1-3-2-5-1-6 2-1-3-4-3-6-3z" fill="#ff7ae0"/><path d="M13 11l-1-7 5 5M27 11l1-7-5 5" fill="#4a2a7a"/><ellipse cx="20" cy="21" rx="9" ry="10" fill="#4a2a7a"/>' + eyes(19) + '<path d="M17 25l1.5 2 1.5-2M20 25l1.5 2 1.5-2" fill="#fff" stroke-width="1.2"/>'),
     voidwyrm: g('<path d="M11 13L7 3l8 7M29 13l4-10-8 7" fill="#7ef0ff"/><path d="M6 21c0-8 6-12 14-12s14 4 14 12-6 14-14 14S6 29 6 21z" fill="#6a3fd0"/><ellipse cx="20" cy="28" rx="8" ry="5" fill="#b8a8ff"/><circle cx="15" cy="19" r="2.4" fill="#7ef0ff" stroke="none"/><circle cx="25" cy="19" r="2.4" fill="#7ef0ff" stroke="none"/><path d="M4 15l-2-5 6 3M36 15l2-5-6 3" fill="#ff7ae0"/>'),
     eclipse: g('<circle cx="20" cy="20" r="16" fill="#ffd23f"/><circle cx="20" cy="20" r="12" fill="#1e0838"/><path d="M8 14c-4-4-6-2-6 2 2-1 4 0 6 2zM32 14c4-4 6-2 6 2-2-1-4 0-6 2z" fill="#ffb020"/><circle cx="15" cy="19" r="2.4" fill="#ffd23f" stroke="none"/><circle cx="25" cy="19" r="2.4" fill="#ffd23f" stroke="none"/><path d="M17 25q3 2 6 0" fill="none" stroke="#ffd23f" stroke-width="1.8"/>'),
+    skyEgg: g('<path d="M20 4c8 0 14 11 14 20a14 12 0 0 1-28 0C6 15 12 4 20 4z" fill="#bfe6ff"/><path d="M9 25c3-3 6-3 8 0 2-3 6-3 8 0 2-2 5-2 7 0" fill="none" stroke="#fff" stroke-width="3"/><circle cx="15" cy="14" r="3" fill="#fff" stroke="none"/><circle cx="25" cy="17" r="2.4" fill="#ffd23f" stroke="none"/><path d="M20 30l1.4 2.8 3 .4-2.2 2.1.5 3-2.7-1.4-2.7 1.4.5-3-2.2-2.1 3-.4z" fill="#ffd23f" stroke-width="1.4"/>'),
+    cloudbunny: g('<path d="M13 18C10 9 11 3 14 3s5 7 4 15M27 18c3-9 2-15-1-15s-5 7-4 15" fill="#fff"/><path d="M14 16c-1-5 0-10 0-10M26 16c1-5 0-10 0-10" stroke="#9fd8ff" stroke-width="2.5"/><path d="M7 26a6 6 0 0 1 5-8 9 8 0 0 1 16 0 6 6 0 0 1 5 8 5 5 0 0 1-4 8H11a5 5 0 0 1-4-8z" fill="#fff"/>' + eyes(25, 1) + '<path d="M18.5 28.5h3l-1.5 1.5z" fill="#ff9ab8" stroke-width="1.5"/>'),
+    kitebird: g('<path d="M20 3l13 15-13 15L7 18z" fill="#ff8a5c"/><path d="M20 3v30M7 18h26" stroke="#ffd23f" stroke-width="2"/><path d="M20 33c-2 3 1 4 0 6M20 33c3 2 4 0 6 2" fill="none" stroke-width="2"/>' + eyes(16) + '<path d="M18 20h4l-2 3z" fill="#ffd23f" stroke-width="1.5"/>'),
+    griffchick: g('<path d="M5 20c3-6 7-7 10-4-3 1-4 4-5 7zM35 20c-3-6-7-7-10-4 3 1 4 4 5 7z" fill="#fff6dc"/><path d="M8 24c0-8 5-13 12-13s12 5 12 13-5 12-12 12S8 32 8 24z" fill="#ffd23f"/><path d="M15 9l2-5 3 4 3-4 2 5" fill="#ffb020" stroke-width="2"/>' + eyes(21) + '<path d="M17 25h6l-3 4z" fill="#ff8a2a" stroke-width="1.8"/>'),
+    skywhale: g('<path d="M4 22c0-8 7-13 16-13 9 0 14 5 15 11l3-5c1 4 0 8-3 10 1 4-1 8-6 10H12C7 35 4 30 4 22z" fill="#5fb8ff"/><path d="M6 27c4 5 12 7 22 4" fill="none" stroke="#e6f6ff" stroke-width="3"/><circle cx="14" cy="21" r="2.2" fill="' + INK + '" stroke="none"/><path d="M17 6c-1-3 2-4 2-2M21 6c1-3 4-2 3 0" fill="none" stroke="#fff" stroke-width="2"/>'),
+    sunsprite: g('<g stroke="none" fill="#ffd23f">' + [0, 45, 90, 135, 180, 225, 270, 315].map(a => '<path d="M20 1l2.5 6h-5z" transform="rotate(' + a + ' 20 20)"/>').join('') + '</g><circle cx="20" cy="20" r="11" fill="#ffb020"/><circle cx="20" cy="20" r="7.5" fill="#fff1b0" stroke="none"/><ellipse cx="20" cy="4" rx="8" ry="2.4" fill="none" stroke="#fff" stroke-width="2"/>' + eyes(19) + '<path d="M17 23q3 2 6 0" fill="none" stroke-width="1.8"/>'),
     lock: g('<rect x="9" y="18" width="22" height="16" rx="4" fill="#bbb"/><path d="M14 18v-4a6 6 0 0 1 12 0v4" fill="none"/>')
   };
-  const eggArt = () => shadowDim() ? ART.shadowEgg : ART.egg;
+  const eggArt = () => shadowDim() ? ART.shadowEgg : skyDim() ? ART.skyEgg : ART.egg;
   const uiIc = k => (TCS.ui && TCS.ui.ICONS && TCS.ui.ICONS[k]) || '';
   const xFmt = m => 'x' + (Math.round(m * 100) / 100);
 
@@ -176,6 +183,55 @@
       wings = [-1, 1].map(sd => { const w = new THREE.Group(); w.position.set(sd * 0.3, 0.5, -0.06); body.add(w);
         M.part('box', [0.46, 0.035, 0.26, 0.02], gold, { parent: w, pos: [sd * 0.23, 0.05, 0], rot: [0, 0, sd * 0.35] });
         M.part('box', [0.28, 0.035, 0.2, 0.02], U.toon(0xb87bff, { emissive: 0xb87bff, emissiveIntensity: 0.4 }), { parent: w, pos: [sd * 0.48, 0.15, -0.03], rot: [0, 0, sd * 0.6] }); w.userData.sd = sd; return w; });
+    } else if (id === 'cloudbunny'){                    // sky common: a white bunny sitting in a little cloud
+      const cl = U.toon(0xffffff, { emissive: 0xdff2ff, emissiveIntensity: 0.25 });
+      [[0, 0.16, 0, 0.26], [0.22, 0.12, 0.04, 0.18], [-0.22, 0.12, 0.02, 0.19], [0.08, 0.14, -0.2, 0.18]].forEach(([x, y, z, r]) => P('sphere', [r, 14, 10], cl, { pos: [x, y, z], scale: [1, 0.75, 1] }));
+      P('sphere', [0.22, 18, 14], 0xffffff, { pos: [0, 0.45, 0.04] });
+      P('sphere', [0.19, 18, 14], 0xffffff, { pos: [0, 0.7, 0.12] });
+      [-1, 1].forEach(sd => { P('capsule', [0.055, 0.3], 0xffffff, { pos: [sd * 0.08, 0.98, 0.08], rot: [-0.15, 0, sd * -0.15] });
+        P('capsule', [0.028, 0.2], 0x9fd8ff, { pos: [sd * 0.08, 0.98, 0.12], rot: [-0.15, 0, sd * -0.15], outline: false }); });
+      eye(0.07, 0.74, 0.28); P('sphere', [0.03, 8, 6], 0xff9ab8, { pos: [0, 0.67, 0.305], outline: false });
+      wings = [];
+    } else if (id === 'kitebird'){                      // sky rare: a diamond kite with a bird face and a ribbon tail
+      const kite = new THREE.Group(); kite.position.set(0, 0.55, 0); kite.scale.set(0.85, 1.2, 1); body.add(kite);
+      M.part('box', [0.48, 0.48, 0.1, 0.03], 0xff8a5c, { parent: kite, rot: [0, 0, Math.PI / 4] });
+      P('box', [0.04, 0.82, 0.05], 0xffd23f, { pos: [0, 0.55, 0.11], outline: false });
+      P('box', [0.62, 0.04, 0.05], 0xffd23f, { pos: [0, 0.6, 0.11], outline: false });
+      eye(0.08, 0.66, 0.14, 0.04);
+      P('cone', [0.04, 0.1, 6], 0xffd23f, { pos: [0, 0.55, 0.16], rot: [Math.PI / 2, 0, 0], outline: false });
+      tail = new THREE.Group(); tail.position.set(0, 0.12, -0.02); body.add(tail);
+      [0x5fb8ff, 0xffd23f, 0xff5f8f].forEach((c, k) => M.part('box', [0.14, 0.05, 0.03], c, { parent: tail, pos: [Math.sin(k) * 0.06, -k * 0.13, 0], rot: [0, 0, k * 0.6] }));
+      wings = [-1, 1].map(sd => { const w = new THREE.Group(); w.position.set(sd * 0.26, 0.6, 0); body.add(w);
+        M.part('box', [0.26, 0.03, 0.14, 0.02], 0x5fb8ff, { parent: w, pos: [sd * 0.12, 0, 0], rot: [0, 0, sd * 0.2] }); w.userData.sd = sd; return w; });
+    } else if (id === 'griffchick'){                    // sky legendary: a round golden chick with white wings and a tiny crest
+      P('sphere', [0.3, 18, 14], 0xffd23f, { pos: [0, 0.4, 0], scale: [1, 0.95, 1] });
+      P('sphere', [0.18, 14, 10], 0xfff1b0, { pos: [0, 0.36, 0.17], scale: [1, 1.1, 0.6], outline: false });
+      [-0.08, 0, 0.08].forEach((x, k) => P('cone', [0.04, 0.14 + (k === 1 ? 0.04 : 0), 5], 0xffb020, { pos: [x, 0.74, 0.04], rot: [-0.3, 0, x * -3] }));
+      eye(0.1, 0.48, 0.26, 0.05);
+      P('cone', [0.06, 0.13, 6], 0xff8a2a, { pos: [0, 0.4, 0.31], rot: [Math.PI / 2, 0, 0], outline: false });
+      wings = [-1, 1].map(sd => { const w = new THREE.Group(); w.position.set(sd * 0.26, 0.45, -0.04); body.add(w);
+        M.part('box', [0.36, 0.035, 0.22, 0.02], 0xfff6dc, { parent: w, pos: [sd * 0.17, 0.04, 0], rot: [0, 0, sd * 0.35] });
+        M.part('box', [0.2, 0.035, 0.16, 0.02], 0xffffff, { parent: w, pos: [sd * 0.36, 0.12, -0.02], rot: [0, 0, sd * 0.6] }); w.userData.sd = sd; return w; });
+    } else if (id === 'skywhale'){                      // sky mythic: a little blue whale that swims through the air, with a cloud spout
+      P('sphere', [0.3, 18, 14], 0x5fb8ff, { pos: [0, 0.48, 0], scale: [1, 0.85, 1.35] });
+      P('sphere', [0.24, 16, 12], 0xe6f6ff, { pos: [0, 0.4, 0.06], scale: [1, 0.6, 1.25], outline: false });
+      eye(0.2, 0.52, 0.22, 0.04);
+      tail = new THREE.Group(); tail.position.set(0, 0.5, -0.38); body.add(tail);
+      [-1, 1].forEach(sd => M.part('box', [0.24, 0.04, 0.14, 0.02], 0x5fb8ff, { parent: tail, pos: [sd * 0.1, 0.03, -0.08], rot: [0, sd * 0.5, sd * 0.25] }));
+      const cl = U.toon(0xffffff, { emissive: 0xdff2ff, emissiveIntensity: 0.3 });
+      [[0, 0.86, 0.05, 0.08], [0.07, 0.95, 0.05, 0.06], [-0.07, 0.95, 0.05, 0.06]].forEach(([x, y, z, r]) => P('sphere', [r, 10, 8], cl, { pos: [x, y, z], outline: false }));
+      wings = [-1, 1].map(sd => { const w = new THREE.Group(); w.position.set(sd * 0.27, 0.4, 0.08); body.add(w);
+        M.part('box', [0.22, 0.03, 0.12, 0.02], 0x4aa0e8, { parent: w, pos: [sd * 0.1, 0, 0], rot: [0, 0, sd * -0.3] }); w.userData.sd = sd; return w; });
+    } else if (id === 'sunsprite'){                     // sky secret: a smiling little sun with rays, a white halo and golden wings
+      const sun = U.toon(0xffb020, { emissive: 0xffa000, emissiveIntensity: 0.6 }), core = U.toon(0xfff1b0, { emissive: 0xffe080, emissiveIntensity: 0.7 });
+      P('sphere', [0.25, 20, 16], sun, { pos: [0, 0.5, 0] });
+      P('sphere', [0.17, 16, 12], core, { pos: [0, 0.5, 0.1], scale: [1, 1, 0.6], outline: false });
+      for (let k = 0; k < 10; k++){ const a = k / 10 * Math.PI * 2; P('cone', [0.05, 0.16, 4], sun, { pos: [Math.cos(a) * 0.34, 0.5 + Math.sin(a) * 0.34, 0], rot: [0, 0, a - Math.PI / 2], outline: false }); }
+      P('torus', [0.2, 0.03, 8, 28], U.toon(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.6 }), { pos: [0, 0.92, 0], rot: [Math.PI / 2, 0, 0], outline: false });
+      eye(0.08, 0.54, 0.24, 0.04);
+      wings = [-1, 1].map(sd => { const w = new THREE.Group(); w.position.set(sd * 0.3, 0.5, -0.06); body.add(w);
+        M.part('box', [0.42, 0.035, 0.24, 0.02], U.toon(0xffd23f, { emissive: 0xffb020, emissiveIntensity: 0.5 }), { parent: w, pos: [sd * 0.21, 0.05, 0], rot: [0, 0, sd * 0.35] });
+        M.part('box', [0.24, 0.035, 0.18, 0.02], U.toon(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.3 }), { parent: w, pos: [sd * 0.44, 0.15, -0.03], rot: [0, 0, sd * 0.6] }); w.userData.sd = sd; return w; });
     } else {
       P('sphere', [0.3, 18, 14], 0x5ccf6a, { pos: [0, 0.34, 0], scale: [0.95, 0.9, 1.15] });
       P('sphere', [0.2, 14, 10], 0xb8f08a, { pos: [0, 0.3, 0.17], scale: [1, 1.1, 0.7], outline: false });

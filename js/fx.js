@@ -449,6 +449,24 @@
         g.userData.fxShadow = true;
         break;
       }
+      case 'skyhalo': {   // Season 2: white-gold crown with sky-blue gems, a glowing golden halo floating above, two tiny clouds orbiting
+        const GOLD = { emissive: 0xb07a00, emissiveIntensity: 0.45 };
+        P('cyl', [0.39, 0.35, 0.22, 24, true], 0xfffaf0, { pos: [0, 0.03, 0] });
+        P('torus', [0.385, 0.04], 0xffd23a, Object.assign({ pos: [0, -0.07, 0], rot: [Math.PI / 2, 0, 0], outline: false }, GOLD));
+        P('torus', [0.37, 0.03], 0xffd23a, Object.assign({ pos: [0, 0.13, 0], rot: [Math.PI / 2, 0, 0], outline: false }, GOLD));
+        for (let i = 0; i < 6; i++){
+          const a = i / 6 * Math.PI * 2;
+          P('cone', [0.07, 0.22, 6], 0xfffaf0, { pos: [Math.sin(a) * 0.35, 0.25, Math.cos(a) * 0.35] });
+          P('sphere', [0.045, 8, 6], 0x7ec8ff, { pos: [Math.sin(a) * 0.36, 0.03, Math.cos(a) * 0.36], emissive: 0x4aa8ff, emissiveIntensity: 0.6, outline: false });
+        }
+        const halo = M.group(g, [0, 0.66, 0]); halo.userData.fxSpin = 0.9;
+        M.part('torus', [0.3, 0.05], 0xffe066, { parent: halo, rot: [Math.PI / 2, 0, 0], emissive: 0xffc000, emissiveIntensity: 1, outline: 0.06 });
+        const orbit = M.group(g, [0, 0.42, 0]); orbit.userData.fxSpin = -1.2;
+        [[0.5, 0], [-0.5, 0.06]].forEach(([x, y]) => [[0, 0, 0.07], [0.07, -0.01, 0.05], [-0.07, -0.01, 0.05]].forEach(([dx, dy, r]) =>
+          M.part('sphere', [r, 10, 8], 0xffffff, { parent: orbit, pos: [x + dx, y + dy, 0], emissive: 0xdff2ff, emissiveIntensity: 0.4, outline: false })));
+        g.userData.fxSky = true;
+        break;
+      }
       /* ---- back (origin: middle of the back, +z = behind the lumberjack is -z) ---- */
       case 'shadowwings': {   // Season 1 top 3: big feathered wings, deep violet to glowing cyan tips, flapping and shedding violet sparks
         const ARM = 0x2b1a55, COLS = [0x4a22c0, 0x6a3cf0, 0x8a50ff, 0x7a7cff, 0x5fc8ff, 0x9ff3ff];
@@ -467,6 +485,25 @@
         });
         g.position.set(0, 0.92, -0.42); g.rotation.x = -0.18;
         g.userData.fxShadow = true;
+        break;
+      }
+      case 'skywings': {   // Season 2 top 3: big white feathered wings with golden tips, flapping and shedding golden sparkles
+        const ARM = 0xf4ead2, COLS = [0xffffff, 0xfffaf0, 0xfff4d8, 0xffeab0, 0xffdc70, 0xffc83a];
+        [-1, 1].forEach(sd => {
+          const w = M.group(g, [sd * 0.14, 0, 0]); w.userData.fxFlap = sd;
+          M.part('capsule', [0.075, 0.62], ARM, { parent: w, pos: [sd * 0.34, 0.3, 0], rot: [0, 0, -sd * 0.95], outline: 0.06 });
+          M.part('capsule', [0.065, 0.62], ARM, { parent: w, pos: [sd * 0.92, 0.74, 0], rot: [0, 0, -sd * 0.4], outline: 0.06 });
+          M.part('sphere', [0.12, 12, 10], 0xffe066, { parent: w, pos: [sd * 1.2, 1.0, 0], emissive: 0xffc000, emissiveIntensity: 0.9, outline: 0.08 });
+          for (let k = 0; k < 6; k++){
+            const t = k / 5, len = 0.5 + t * 0.85, c = COLS[k];
+            const f = M.group(w, [sd * (0.2 + t * 0.98), 0.12 + t * 0.82, -0.02 - k * 0.012]);
+            f.rotation.z = sd * (0.12 + t * 0.42);
+            M.part('capsule', [0.1, len], c, { parent: f, pos: [0, -len / 2 - 0.05, 0], scale: [1, 1, 0.32], emissive: c, emissiveIntensity: 0.25, outline: 0.05 });
+            M.part('sphere', [0.06, 8, 6], 0xffe066, { parent: f, pos: [0, -len - 0.12, 0], emissive: 0xffc000, emissiveIntensity: 1, outline: false });
+          }
+        });
+        g.position.set(0, 0.92, -0.42); g.rotation.x = -0.18;
+        g.userData.fxSky = true;
         break;
       }
       /* ---- face (origin: front of face; head centre at z = -0.40; eyes y 0.06; nose y -0.04 z 0.05) ---- */
@@ -553,10 +590,11 @@
       if (o.userData.fxGold) animated.push({ o, kind: 'gold', t: Math.random() });
       if (o.userData.fxFlap) animated.push({ o, kind: 'flap', sd: o.userData.fxFlap });
       if (o.userData.fxShadow) animated.push({ o, kind: 'shadow', t: Math.random() });
+      if (o.userData.fxSky) animated.push({ o, kind: 'sky', t: Math.random() });
     });
   }
   const _wp = new THREE.Vector3();
-  let flameMats, shadowMat;
+  let flameMats, shadowMat, skyMat;
   function updateCosmetics(dt){
     const t = performance.now() / 1000;
     for (const a of animated){
@@ -581,6 +619,14 @@
           if (!shadowMat) shadowMat = U.toon(0xc9a6ff, { emissive: 0x9b5cff, emissiveIntensity: 1 });
           a.o.getWorldPosition(_wp); _wp.x += U.rand(-0.5, 0.5); _wp.y += U.rand(-0.1, 0.4); _wp.z += U.rand(-0.3, 0.3);
           particle(sparkGeo, shadowMat, _wp, new THREE.Vector3(U.rand(-0.2, 0.2), U.rand(0.3, 0.8), U.rand(-0.2, 0.2)), { life: 0.8, scale: 0.55, spin: 5 });
+        }
+      } else if (a.kind === 'sky'){
+        a.t -= dt;
+        if (a.t <= 0 && !low()){
+          a.t = U.rand(0.25, 0.6); geos();
+          if (!skyMat) skyMat = U.toon(0xfff1b0, { emissive: 0xffc000, emissiveIntensity: 1 });
+          a.o.getWorldPosition(_wp); _wp.x += U.rand(-0.5, 0.5); _wp.y += U.rand(-0.1, 0.4); _wp.z += U.rand(-0.3, 0.3);
+          particle(sparkGeo, skyMat, _wp, new THREE.Vector3(U.rand(-0.2, 0.2), U.rand(0.3, 0.8), U.rand(-0.2, 0.2)), { life: 0.8, scale: 0.55, spin: 5 });
         }
       } else if (a.kind === 'gold'){
         a.t -= dt;

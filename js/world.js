@@ -10,7 +10,7 @@
   const PI = Math.PI;
 
   const NAMES = ['Oak Meadow', 'Birch Lake', 'Pine Mountains', 'Redwood Valley', 'Cherry Blossom Garden', 'Ice Spruce Tundra', 'Crystal Caverns', 'Golden Temple'];
-  const stageName = i => { try { if (TCS.state && TCS.state.loaded && TCS.state.dim() === 2) return TCS.data.SHADOW_STAGES[i]; } catch(e){} try { const s = TCS.data.STAGES && TCS.data.STAGES[i]; if (s && s.name) return s.name; } catch(e){} return NAMES[i]; };
+  const stageName = i => { try { if (TCS.state && TCS.state.loaded && TCS.state.dim() === 2) return TCS.data.SHADOW_STAGES[i]; if (TCS.state && TCS.state.loaded && TCS.state.dim() === 3) return TCS.data.SKY_STAGES[i]; } catch(e){} try { const s = TCS.data.STAGES && TCS.data.STAGES[i]; if (s && s.name) return s.name; } catch(e){} return NAMES[i]; };
   const low = () => { try { return !!TCS.lowParticles || TCS.state.data.settings.graphics === 'low'; } catch(e){ return false; } };
 
   /* ---------- keep-out zones (upgrades3d layout + tree + lumberjack) ---------- */
@@ -61,11 +61,17 @@
     float pk = clamp((uPopT - aPop.w) / 0.55, 0.0, 1.0);
     float pq = pk - 1.0; float pe = max(1.0 + 3.2 * pq * pq * pq + 2.2 * pq * pq, 0.0001);
     pe = max(pe * smoothstep(7.0, 11.0, distance(aPop.xz, cameraPosition.xz)), 0.0001); // props right beside the camera shrink away (title orbit)
+    if (uIsle > 0.0){ vec2 pd = aPop.xz - vec2(-2.0, -1.0); float pa = atan(pd.y, pd.x); if (length(pd) > uIsle * (1.0 + 0.06 * sin(3.0 * pa + 1.0) + 0.04 * sin(7.0 * pa)) - 1.8) pe = 0.0001; }   // Sky Isles: nothing past the island's edge
     transformed = aPop.xyz + (transformed - aPop.xyz) * pe;`;
+  // Sky Isles island (radius sized so its edge shows in the play camera; centre nudged left so the stage ponds stay on it).
+  // ISLE.value = radius while in the Sky Isles, 0 elsewhere; isleEdge(angle) is the same wobble as the shader above
+  const ISLE = { value: 0 }, ISLE_R = 16, ISLE_C = [-2, -1];
+  const isleEdge = a => ISLE_R * (1 + 0.06 * Math.sin(3 * a + 1) + 0.04 * Math.sin(7 * a));
+  const onIsle = (x, z, m) => { const dx = x - ISLE_C[0], dz = z - ISLE_C[1]; return Math.hypot(dx, dz) < isleEdge(Math.atan2(dz, dx)) - (m || 0); };
   function popPatch(mat, uni){
     mat.onBeforeCompile = sh => {
-      sh.uniforms.uPopT = uni;
-      sh.vertexShader = 'attribute vec4 aPop;\nuniform float uPopT;\n' + sh.vertexShader.replace('#include <begin_vertex>', POP_GLSL);
+      sh.uniforms.uPopT = uni; sh.uniforms.uIsle = ISLE;
+      sh.vertexShader = 'attribute vec4 aPop;\nuniform float uPopT;\nuniform float uIsle;\n' + sh.vertexShader.replace('#include <begin_vertex>', POP_GLSL);
     };
     mat.customProgramCacheKey = () => 'tcsPop';
     return mat;
@@ -323,17 +329,18 @@
   /* ---------- duel vignette: a small, light copy of a stage (ground checker disc, a few accent props, lights) ---------- */
   // vignette(i) -> {root (Group: ground + props + lights), env, sky (hex), dispose()}; the tree sits at the origin, the lumberjack at (-3, 0, 0.35)
   const VIG_SPOTS = [[-5.4, -1.6], [-4.8, 2.4], [-1.6, 2.6], [1.9, 2.3], [3.6, 0.6], [2.6, -2.4], [-1.2, -2.6], [5.2, -1.2]];
-  function vignette(i, shadow){   // shadow: the Shadow Realm look of stage i (palette remap, lights, gradient sky)
+  function vignette(i, look){   // look: 1 | 2 (Shadow Realm) | 3 (Sky Isles) (true = 2, false = 1, null = the loaded save's): palette remap, lights, gradient sky
     i = ((Math.floor(i) % 8) + 8) % 8;
-    if (shadow == null) shadow = isShadow();
-    const env = shadow ? shadowEnv(i) : STAGES[i].env, root = new THREE.Group();
+    if (look == null) look = curDim(); else if (look === true) look = 2; else if (look === false) look = 1;
+    const shadow = look === 2, skyL = look === 3;
+    const env = shadow ? shadowEnv(i) : skyL ? skyEnv(i) : STAGES[i].env, root = new THREE.Group();
     seed = 5000 + i * 131;
     const b = Builder();
     VIG_SPOTS.forEach(([x, z], k) => { b.prop(x + R(-0.3, 0.3), z + R(-0.3, 0.3), R(0, PI * 2), R(1.3, 1.6), 0); pickOf(ACCENTS[i])(b); });
     const props = bake(b, { value: 99 });
-    if (shadow){
-      tintStage(props, i);
-      const s = SH[i], sky = new THREE.Mesh(new THREE.SphereGeometry(70, 32, 16), new THREE.ShaderMaterial({
+    if (shadow || skyL){
+      tintStage(props, i, look);
+      const s = skyL ? SKY[i] : SH[i], sky = new THREE.Mesh(new THREE.SphereGeometry(70, 32, 16), new THREE.ShaderMaterial({
         side: THREE.BackSide, depthWrite: false, fog: false,
         uniforms: { top: { value: new THREE.Color(s.top) }, hor: { value: new THREE.Color(s.hor) } },
         vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -350,7 +357,7 @@
     g.rotation.x = -PI / 2; g.position.set(1, 0, 1); root.add(g);
     root.add(new THREE.HemisphereLight(env.hemi[0], env.hemi[1], env.hemi[2]));
     const sun = new THREE.DirectionalLight(env.sun[0], env.sun[1]); sun.position.set(-6, 12, 8); root.add(sun);
-    return { root, env, sky: env.sky, shadow, dispose(){ U.disposeTree(root); } };
+    return { root, env, sky: env.sky, shadow, look, dispose(){ U.disposeTree(root); } };
   }
 
   /* ---------- environment (ground / sky / lights) ---------- */
@@ -379,7 +386,8 @@
     snow: { color: 0xffffff, size: 0.28, n: 160, fall: 1.4, sway: 0.6, shape: 'dot' },
     sparkle: { color: 0x9ff3ff, size: 0.3, n: 90, fall: -0.3, sway: 0.5, shape: 'star', add: true },
     gold: { color: 0xffe066, size: 0.28, n: 80, fall: -0.25, sway: 0.5, shape: 'star', add: true },
-    shadow: { color: 0xb98bff, size: 0.34, n: 120, fall: -0.22, sway: 0.8, shape: 'star', add: true }   // Shadow Realm fireflies
+    shadow: { color: 0xb98bff, size: 0.34, n: 120, fall: -0.22, sway: 0.8, shape: 'star', add: true },  // Shadow Realm fireflies
+    sky: { color: 0xffffff, size: 0.3, n: 90, fall: 0.18, sway: 1.1, shape: 'dot' }                     // Sky Isles drifting fluff
   };
 
   /* ---------- Shadow Realm (Season 1, dimension 2): each stage gets its own glowing night look ----------
@@ -387,7 +395,8 @@
      horizon), saturated ground, a light per-stage tint on the props, coloured fireflies, a moon (or an eclipse), a star dome,
      floating crystals in the stage's colours, and one signature set piece per stage (glowing mushrooms, lily pads, amethyst
      clusters, ember braziers, blossom lanterns, ice spikes, rune rings, golden obelisks). Only in the scene while a Shadow Realm save is loaded. */
-  const isShadow = () => { try { return !!(TCS.state && TCS.state.loaded && TCS.state.dim && TCS.state.dim() === 2); } catch(e){ return false; } };
+  const isShadow = () => curDim() === 2;
+  const curDim = () => { try { return TCS.state && TCS.state.loaded && TCS.state.dim ? TCS.state.dim() : 1; } catch(e){ return 1; } };
   // ground [a, b], top / horizon sky, hemi [sky, ground, intensity], sun [colour, intensity], tint (multiplies prop colours),
   // fx (firefly colour), crys (crystal colours), moon colour, piece (signature set piece)
   const SH = [
@@ -516,11 +525,14 @@
       });
     }
   }
-  function setDressing(on, i){
-    const want = on ? (dressings[i] || (dressings[i] = makeDressing(i))) : null;
+  function setDressing(look, i){
+    const key = look + ':' + i;
+    const want = look === 2 ? (dressings[key] || (dressings[key] = makeDressing(i))) : look === 3 ? (dressings[key] || (dressings[key] = makeSkyDressing(i))) : null;
     if (dressing && dressing !== want && dressing.parent) SC.scene.remove(dressing);
     dressing = want;
     if (want && !want.parent) SC.scene.add(want);
+    const gr = SC.scene.getObjectByName('ground'); if (gr) gr.visible = look !== 3;
+    ISLE.value = look === 3 ? ISLE_R : 0;
   }
   // per-stage recolour of a stage's baked materials (cached stages are shared by both dimensions, so it is set on every swap):
   // hues are remapped into the stage's glowing palette (greens -> crys[1], wood / reds -> deep violet, blues -> crys[0],
@@ -538,8 +550,8 @@
       return col.setHSL(hp, Math.max(0.6, sat), Math.min(0.7, Math.max(0.3, l + 0.04)));                 // purples, pinks
     };
   }
-  function tintStage(root, i){
-    const f = i == null ? null : shadeFor(SH[i]);
+  function tintStage(root, i, look){
+    const f = i == null ? null : look === 3 ? shadeSky(SKY[i]) : shadeFor(SH[i]);
     root.traverse(o => {
       const m = o.isMesh && !o.userData.isOutline && o.material; if (!m || !m.color) return;
       if (!m.userData.dayColor) m.userData.dayColor = m.color.clone();
@@ -552,6 +564,223 @@
     u.bob.forEach(m => { m.position.y = m.userData.base + Math.sin(t * 0.8 + m.userData.ph) * (m.userData.amp || 0.35); });
     u.spin.forEach((m, k) => { if (m.geometry.type === 'TorusGeometry'){ m.rotation.z += dt * (k % 2 ? -0.9 : 0.6); m.rotation.y += dt * 0.3; } else m.rotation.y += dt * 0.6; });
     (u.flame || []).forEach((f, k) => { const s = 1 + Math.sin(t * 9 + k * 2) * 0.12; f.scale.set(1 / s, s, 1 / s); });
+    (u.whirl || []).forEach((m, k) => { m.rotation.z += dt * (2.2 + (k % 3) * 0.6); });
+    (u.sway || []).forEach((m, k) => { m.rotation.z = Math.sin(t * 1.3 + k) * 0.12; m.rotation.x = Math.cos(t * 1.1 + k * 0.7) * 0.06; });
+    (u.drift || []).forEach(m => { m.position.x = m.userData.x0 + Math.sin(t * 0.05 + m.userData.ph) * 3; });
+    (u.wave || []).forEach((m, k) => { m.material.opacity = 0.32 + Math.sin(t * 0.7 + k * 1.7) * 0.14; m.rotation.y = m.userData.ry + Math.sin(t * 0.2 + k) * 0.15; });
+  }
+  /* ---------- Sky Isles (Season 2, dimension 3): every stage is an island above the clouds ----------
+     Same stage layouts, re-lit per stage (SKY below): a bright gradient sky dome (deep blue top -> pale / warm horizon), pastel
+     ground, a light pastel remap of the props, drifting fluff, a sun with a soft glow, puffy clouds overhead, a sea of clouds
+     below the island's edge, distant floating islands with waterfalls, and one set piece per stage (pinwheels, hot-air balloons,
+     kites, wind chimes, rainbows, cloud pillars, aurora ribbons, golden sun arches). Only while a Sky Isles save is loaded. */
+  const SKY = [
+    { ground: ['#8fe07a', '#7fd06a'], top: 0x2f8ff0, hor: 0xd6f2ff, hemi: [0xffffff, 0x7fbf6a, 1.25], sun: [0xfff6e0, 1.7], tint: 0xf4fff0, fx: 0xffffff, cl: [0xffffff, 0xf2f8ff, 0xffffff], acc: [0xff6b5e, 0xffd23f, 0x5fb8ff], piece: 'pinwheels' },
+    { ground: ['#7fe0c8', '#70d0b8'], top: 0x3a9cff, hor: 0xdff6ff, hemi: [0xffffff, 0x6abfa8, 1.25], sun: [0xf4fbff, 1.7], tint: 0xeefcff, fx: 0xeaf8ff, cl: [0xffffff, 0xeaf6ff, 0xffffff], acc: [0xff8a5c, 0x5fb8ff, 0xffd23f], piece: 'balloons' },
+    { ground: ['#a6dc8a', '#96cc7a'], top: 0x2a84e6, hor: 0xc8e8ff, hemi: [0xf4fbff, 0x6a9f5a, 1.2], sun: [0xffffff, 1.7], tint: 0xf0f8ff, fx: 0xffffff, cl: [0xffffff, 0xe6f2ff, 0xf6fbff], acc: [0xff5f8f, 0x63dccb, 0xffd23f], piece: 'kites' },
+    { ground: ['#f2c890', '#e6b880'], top: 0x5a7cf0, hor: 0xffc49a, hemi: [0xfff0e0, 0xa8784a, 1.2], sun: [0xffd8a8, 1.65], tint: 0xfff0dc, fx: 0xffe2c8, cl: [0xfff2e6, 0xffd8c8, 0xffe8d8], acc: [0xffd23f, 0xffb020, 0xfff1b0], piece: 'bells', warm: true },
+    { ground: ['#ffcadf', '#f5bad2'], top: 0x7fa8ff, hor: 0xffe4f2, hemi: [0xfff4fa, 0xc88aa8, 1.25], sun: [0xfff0f6, 1.7], tint: 0xfff0f8, fx: 0xffc8e4, cl: [0xffffff, 0xffeef8, 0xfff6fb], acc: [0xff6b5e, 0xffd23f, 0x5fb8ff], piece: 'rainbow' },
+    { ground: ['#eaf5ff', '#dbeeff'], top: 0x4a98ff, hor: 0xf2f9ff, hemi: [0xffffff, 0x9ab8d8, 1.3], sun: [0xffffff, 1.75], tint: 0xf6fbff, fx: 0xffffff, cl: [0xffffff, 0xf0f6ff, 0xe6f0ff], acc: [0x9ff3ff, 0xc8e6ff, 0xffffff], piece: 'cloudpillars' },
+    { ground: ['#b8aef0', '#a89ee0'], top: 0x23409e, hor: 0xa8f0e6, hemi: [0xf0f0ff, 0x6a6ab0, 1.2], sun: [0xe8fff8, 1.6], tint: 0xf0eeff, fx: 0xc8fff0, cl: [0xf4f2ff, 0xe0f8ff, 0xffffff], acc: [0x7dffc8, 0x9f8fff, 0x7ef0ff], piece: 'aurora' },
+    { ground: ['#ffe08a', '#f5d07a'], top: 0x4a90ff, hor: 0xfff2c8, hemi: [0xfffaf0, 0xc8a050, 1.25], sun: [0xfff2c0, 1.8], tint: 0xfff8e6, fx: 0xffe8a0, cl: [0xffffff, 0xfff6dc, 0xffffff], acc: [0xffd23f, 0xffb020, 0xffffff], piece: 'arches' }
+  ];
+  function skyEnv(i){ const s = SKY[i]; return { ground: s.ground, sky: s.hor, fog: [40, 130], hemi: s.hemi, sun: s.sun }; }
+  // pastel remap of a stage's props: greys -> soft white, greens -> fresh light green, wood / reds -> warm cream-gold, blues -> sky blue,
+  // purples / pinks -> the stage's tint hue
+  function shadeSky(s){
+    const ht = hueOf(s.tint), warm = s.warm;
+    return col => {
+      col.getHSL(_h1); const h = _h1.h, sat = _h1.s, l = _h1.l;
+      if (sat < 0.12) return col.setHSL(ht, 0.25, Math.min(0.93, l * 0.75 + 0.25));
+      if (h > 0.17 && h < 0.45) return col.setHSL(warm ? 0.22 : 0.3, Math.max(0.45, sat * 0.9), Math.min(0.72, Math.max(0.5, l * 0.9 + 0.18)));
+      if (h < 0.17 || h > 0.95) return col.setHSL(0.1, Math.max(0.5, sat * 0.85), Math.min(0.8, Math.max(0.55, l * 0.8 + 0.25)));
+      if (h < 0.72) return col.setHSL(0.56, Math.max(0.6, sat), Math.min(0.8, Math.max(0.55, l + 0.14)));
+      return col.setHSL(ht === 0 ? 0.9 : ht, Math.max(0.5, sat * 0.8), Math.min(0.85, Math.max(0.6, l + 0.15)));
+    };
+  }
+  // a puffy cloud: a few overlapping soft spheres
+  function cloud(g, x, y, z, sc, col){
+    const c = new THREE.Group(); c.position.set(x, y, z); c.scale.setScalar(sc);
+    const mat = U.toon(col, { emissive: col, emissiveIntensity: 0.35 });
+    [[0, 0, 0, 1.3], [1.3, -0.2, 0.2, 1.0], [-1.3, -0.25, -0.1, 1.05], [0.5, 0.6, -0.2, 0.9], [-0.6, 0.5, 0.3, 0.8], [2.2, -0.45, 0, 0.7], [-2.2, -0.45, 0.1, 0.65]]
+      .forEach(([a, b, d, r]) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), mat); m.position.set(a, b, d); m.scale.y = 0.75; m.raycast = () => {}; c.add(m); });
+    g.add(c); return c;
+  }
+  function makeSkyDressing(i){
+    const s = SKY[i], g = new THREE.Group(); g.name = 'skyDressing';
+    g.userData.spin = []; g.userData.bob = []; g.userData.whirl = []; g.userData.sway = []; g.userData.drift = []; g.userData.wave = [];
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(150, 32, 16), new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, fog: false,
+      uniforms: { top: { value: new THREE.Color(s.top) }, hor: { value: new THREE.Color(s.hor) } },
+      vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform vec3 top; uniform vec3 hor; varying vec3 vP; void main(){ float h = clamp(normalize(vP).y, 0.0, 1.0); gl_FragColor = vec4(mix(hor, top, pow(h, 0.6)), 1.0); }'
+    }));
+    sky.renderOrder = -10; sky.raycast = () => {}; g.add(sky);
+    // sun + soft glow
+    const sunM = new THREE.Mesh(new THREE.SphereGeometry(6, 28, 20), new THREE.MeshBasicMaterial({ color: s.warm ? 0xffe2a8 : 0xfffbe8, fog: false }));
+    sunM.position.set(-34, 40, -90); g.add(sunM);
+    const hc = document.createElement('canvas'); hc.width = hc.height = 128;
+    const hx = hc.getContext('2d'), gr = hx.createRadialGradient(64, 64, 6, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,255,240,1)'); gr.addColorStop(0.3, 'rgba(255,240,190,.55)'); gr.addColorStop(1, 'rgba(255,240,190,0)');
+    hx.fillStyle = gr; hx.fillRect(0, 0, 128, 128);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(hc), transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+    halo.scale.set(52, 52, 1); halo.position.copy(sunM.position).add(new THREE.Vector3(0, 0, -2)); g.add(halo);
+    seed = 7100 + i * 17;
+    // clouds overhead (slowly drifting) and a sea of clouds around the island's edge
+    for (let k = 0; k < 9; k++){
+      const a = R(0, PI * 2), r = R(55, 95), c = cloud(g, Math.cos(a) * r, R(16, 34), Math.sin(a) * r - 10, R(2.2, 4.2), s.cl[k % 3]);
+      c.userData.x0 = c.position.x; c.userData.ph = R(0, 6); g.userData.drift.push(c);
+    }
+    for (let k = 0; k < 30; k++){
+      const a = k / 30 * PI * 2 + R(-0.1, 0.1), r = R(40, 85);
+      cloud(g, Math.cos(a) * r, R(-22, -12), Math.sin(a) * r, R(4.5, 7), s.cl[k % 3]);
+    }
+    for (let k = 0; k < 14; k++){ const a = k / 14 * PI * 2 + R(-0.15, 0.15), r = R(20, 34); cloud(g, ISLE_C[0] + Math.cos(a) * r, R(-16, -9), ISLE_C[1] + Math.sin(a) * r, R(3, 4.5), s.cl[k % 3]); }
+    makeIsland(s, g, i);
+    // distant floating islands: rock cone under a grass cap, a little tree, a waterfall pouring off the edge
+    const rock = U.toon(0xc9b28a), grass = U.toon(new THREE.Color(s.ground[0]).getHex()), fallM = new THREE.MeshBasicMaterial({ color: 0xdff6ff, transparent: true, opacity: 0.7, fog: true });
+    for (let k = 0; k < 6; k++){
+      const a = -PI / 2 + (k - 2.5) * 0.42 + R(-0.12, 0.12), r = R(58, 78), isl = new THREE.Group(), sc = R(1.8, 3);
+      isl.position.set(Math.cos(a) * r, R(12, 22), Math.sin(a) * r - 8); isl.scale.setScalar(sc);
+      const m1 = new THREE.Mesh(new THREE.ConeGeometry(2.2, 3.4, 7), rock); m1.rotation.x = PI; m1.position.y = -1.7; isl.add(m1);
+      const m2 = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.2, 0.45, 12), grass); isl.add(m2);
+      const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.9, 6), U.toon(0xf2e8d8)); tr.position.set(0.6, 0.65, 0.2); isl.add(tr);
+      const lf = new THREE.Mesh(new THREE.SphereGeometry(0.6, 10, 8), U.toon(TCS.data.SKY_LEAVES[(i + k) % 8][0])); lf.position.set(0.6, 1.3, 0.2); isl.add(lf);
+      if (k % 2 === 0){ const wf = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 6), fallM); wf.position.set(-1.2, -2.8, 1.6); isl.add(wf); }
+      isl.traverse(o => { o.raycast = () => {}; });
+      isl.userData.base = isl.position.y; isl.userData.ph = R(0, 6); isl.userData.amp = 0.5;
+      g.add(isl); g.userData.bob.push(isl);
+    }
+    skyPiece(s, g);
+    return g;
+  }
+  // the island the player stands on: jagged grass top (shares the ground's checker texture), grass lip, dirt band, a rock
+  // cone tapering far below, hanging roots, a waterfall pouring off the back edge, and pebbles floating underneath
+  function makeIsland(s, g, i){
+    const isl = new THREE.Group(); isl.name = 'skyIsland'; g.add(isl);
+    const N = 72, ring = (k, f, y, jit) => { const a = k / N * PI * 2, r = isleEdge(a) * f + (jit ? jit[k % N] : 0); return [ISLE_C[0] + Math.cos(a) * r, y, ISLE_C[1] + Math.sin(a) * r]; };
+    // top: a fan whose UVs match the big ground plane (240 wide, centred at (1, 0, 1)) so the checker lines up exactly
+    const gnd = SC.scene.getObjectByName('ground'), pos = [ISLE_C[0], 0, ISLE_C[1]], uv = [(ISLE_C[0] - 1 + 120) / 240, (1 - ISLE_C[1] + 120) / 240], idx = [];
+    for (let k = 0; k < N; k++){ const [x, , z] = ring(k, 1, 0); pos.push(x, 0, z); uv.push((x - 1 + 120) / 240, (1 - z + 120) / 240); idx.push(0, ((k + 1) % N) + 1, k + 1); }
+    const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); tg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); tg.setIndex(idx); tg.computeVertexNormals();
+    const top = new THREE.Mesh(tg, gnd ? gnd.material : U.toon(new THREE.Color(s.ground[0]).getHex())); isl.add(top);
+    // side bands: rings of vertices stitched into strips
+    seed = 8300 + i * 31;
+    const jit = Array.from({ length: N }, () => R(-0.9, 0.9));
+    const strip = (rings, mat) => {
+      const p = [], ix = [];
+      rings.forEach(([f, y, j]) => { for (let k = 0; k < N; k++) p.push(...ring(k, f, y, j)); });
+      for (let r = 0; r < rings.length - 1; r++) for (let k = 0; k < N; k++){ const a = r * N + k, b = r * N + (k + 1) % N, c = a + N, d = b + N; ix.push(a, b, c, b, d, c); }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.setIndex(ix);
+      const m = new THREE.Mesh(geo.toNonIndexed(), mat); m.geometry.computeVertexNormals(); isl.add(m); return m;
+    };
+    const grassC = new THREE.Color(s.ground[1]).multiplyScalar(0.82).getHex();
+    const j2 = jit.map(v => v * 1.6), j3 = jit.map((v, k) => v * 2.4 + Math.sin(k * 1.7) * 1.2), j4 = jit.map((v, k) => v * 3 + Math.cos(k * 2.3) * 1.5);
+    strip([[1, 0.02], [1.005, -0.7], [0.99, -1.1, jit]], U.toon(grassC));
+    strip([[0.99, -1.1, jit], [0.975, -2.6, j2], [0.94, -3.6, j2]], U.toon(0xb3784a));
+    strip([[0.94, -3.6, j2], [0.8, -6.5, j3], [0.6, -10.5, j4], [0.38, -15, j3], [0.18, -20, j2], [0.03, -25]], U.toon(0xcdb38c));
+    // darker rock streaks
+    for (let k = 0; k < 14; k++){
+      const a = R(0, PI * 2), r = isleEdge(a) * 0.8, rk = new THREE.Mesh(new THREE.DodecahedronGeometry(R(1.4, 2.6), 0), U.toon(k % 2 ? 0xa88f6c : 0xbfa37c));
+      rk.position.set(ISLE_C[0] + Math.cos(a) * r, R(-10, -5), ISLE_C[1] + Math.sin(a) * r); rk.rotation.set(R(0, 3), R(0, 3), 0); isl.add(rk);
+    }
+    // hanging roots
+    const rootM = U.toon(0x8a5a33);
+    for (let k = 0; k < 26; k++){
+      const a = R(0, PI * 2), r = isleEdge(a) * R(0.9, 0.97), h = R(2.5, 6);
+      const rt = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.03, h, 5), rootM); rt.position.set(ISLE_C[0] + Math.cos(a) * r, -3 - h / 2, ISLE_C[1] + Math.sin(a) * r); rt.rotation.z = R(-0.15, 0.15); isl.add(rt);
+    }
+    // waterfall off the back edge (the side the camera looks at), with a foam lip and spray clouds below
+    const wa = -PI / 2 + 0.35, wr = isleEdge(wa), wx = Math.cos(wa) * wr, wz = Math.sin(wa) * wr, cx = ISLE_C[0], cz = ISLE_C[1];
+    const water = U.toon(0x8fd8ff, { emissive: 0x4fb0ff, emissiveIntensity: 0.2 });
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(2.4, 20), water); pool.rotation.x = -PI / 2; pool.position.set(cx + wx * 0.88, 0.03, cz + wz * 0.88); pool.scale.set(1, 1.6, 1); pool.rotation.z = -wa; isl.add(pool);
+    const fall = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 30), new THREE.MeshBasicMaterial({ color: 0xdff6ff, transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
+    fall.position.set(cx + wx * 1.02, -15, cz + wz * 1.02); fall.rotation.y = -wa + PI / 2; isl.add(fall); g.userData.wave.push(fall); fall.userData.ry = fall.rotation.y;
+    cloud(g, cx + wx * 1.06, -28, cz + wz * 1.06, 3.2, 0xffffff);
+    // pebbles floating under the island
+    for (let k = 0; k < 9; k++){
+      const a = R(0, PI * 2), r = R(19, 32), pb = new THREE.Group(), sc = R(0.6, 1.6);
+      pb.position.set(ISLE_C[0] + Math.cos(a) * r, R(-12, -4), ISLE_C[1] + Math.sin(a) * r); pb.scale.setScalar(sc);
+      const m1 = new THREE.Mesh(new THREE.ConeGeometry(1, 1.6, 6), U.toon(0xcdb38c)); m1.rotation.x = PI; m1.position.y = -0.8; pb.add(m1);
+      const m2 = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1, 0.3, 6), U.toon(grassC)); pb.add(m2);
+      pb.userData.base = pb.position.y; pb.userData.ph = R(0, 6); pb.userData.amp = 0.4; g.add(pb); g.userData.bob.push(pb);
+    }
+    isl.traverse(o => { o.raycast = () => {}; });
+  }
+  function skyPiece(s, g){
+    const ispots = (n, r0, r1, rad, sd) => spots(n + 4, r0, r1, rad, sd).filter(([x, z]) => onIsle(x, z, 1.2 + rad)).slice(0, n);
+    const add = (geom, mat, x, y, z, o) => { const m = new THREE.Mesh(geom, mat); m.position.set(x, y, z); if (o && o.rot) m.rotation.set(o.rot[0], o.rot[1], o.rot[2]); if (o && o.scale) m.scale.set(o.scale[0], o.scale[1], o.scale[2]); m.raycast = () => {}; (o && o.parent || g).add(m); return m; };
+    const grp = (x, y, z) => { const q = new THREE.Group(); q.position.set(x, y, z); g.add(q); return q; };
+    const c = s.acc, white = U.toon(0xffffff), gold = U.toon(0xffd23f, { emissive: 0xffb020, emissiveIntensity: 0.35 });
+    if (s.piece === 'pinwheels'){
+      ispots(12, 5.5, 17, 0.6, 1901).forEach(([x, z], k) => {
+        const h = R(1.4, 2.2);
+        add(new THREE.CylinderGeometry(0.04, 0.05, h, 6), white, x, h / 2, z);
+        const w = grp(x, h, z + 0.06); w.rotation.y = R(-0.6, 0.6);
+        const hub = new THREE.Group(); w.add(hub);
+        for (let q = 0; q < 4; q++){ const b = add(new THREE.ConeGeometry(0.22, 0.5, 3), U.toon(c[(k + q) % 3]), 0, 0.25, 0, { parent: new THREE.Group() }); b.parent.rotation.z = q * PI / 2; hub.add(b.parent); }
+        add(new THREE.SphereGeometry(0.07, 8, 6), gold, 0, 0, 0.02, { parent: hub });
+        g.userData.whirl.push(hub);
+      });
+    } else if (s.piece === 'balloons'){
+      for (let k = 0; k < 6; k++){
+        const a = R(0, PI * 2), r = R(9, 22), b = grp(Math.cos(a) * r, R(6, 13), Math.sin(a) * r * 0.8 - 4);
+        add(new THREE.SphereGeometry(1, 16, 12), U.toon(c[k % 3]), 0, 0, 0, { parent: b, scale: [1, 1.15, 1] });
+        add(new THREE.TorusGeometry(0.98, 0.07, 6, 24), white, 0, 0, 0, { parent: b, rot: [PI / 2, 0, 0] });
+        add(new THREE.CylinderGeometry(0.45, 0.2, 0.6, 10), U.toon(c[(k + 1) % 3]), 0, -1.15, 0, { parent: b });
+        add(new THREE.BoxGeometry(0.42, 0.34, 0.42), U.toon(0xc9955a), 0, -1.75, 0, { parent: b });
+        b.userData.base = b.position.y; b.userData.ph = k; b.userData.amp = 0.6; g.userData.bob.push(b);
+      }
+    } else if (s.piece === 'kites'){
+      ispots(7, 7, 17, 0.8, 1903).forEach(([x, z], k) => {
+        const h = R(5, 8), kt = grp(x + R(-1, 1), h, z - 1.5);
+        add(new THREE.OctahedronGeometry(0.7, 0), U.toon(c[k % 3], { emissive: c[k % 3], emissiveIntensity: 0.15 }), 0, 0, 0, { parent: kt, scale: [0.8, 1.2, 0.12] });
+        for (let q = 0; q < 4; q++) add(new THREE.BoxGeometry(0.22, 0.08, 0.04), U.toon(c[(k + q + 1) % 3]), Math.sin(q) * 0.15, -1 - q * 0.38, 0, { parent: kt, rot: [0, 0, q * 0.5] });
+        const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x, 0.1, z), new THREE.Vector3(kt.position.x, h - 0.6, kt.position.z)]), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 }));
+        line.raycast = () => {}; g.add(line);
+        g.userData.sway.push(kt);
+      });
+    } else if (s.piece === 'bells'){
+      ispots(7, 6, 16, 0.8, 1904).forEach(([x, z], k) => {
+        add(new THREE.CylinderGeometry(0.07, 0.09, 2.6, 8), U.toon(0xf2e8d8), x, 1.3, z);
+        add(new THREE.BoxGeometry(1.2, 0.1, 0.1), gold, x, 2.6, z);
+        const ch = grp(x, 2.55, z);
+        [-0.45, 0, 0.45].forEach((dx, q) => { add(new THREE.CylinderGeometry(0.012, 0.012, 0.4, 4), white, dx, -0.2, 0, { parent: ch }); add(new THREE.ConeGeometry(0.16, 0.32, 10, 1, true), gold, dx, -0.5, 0, { parent: ch }); });
+        g.userData.sway.push(ch);
+      });
+    } else if (s.piece === 'rainbow'){
+      const cols = [0xff6b6b, 0xffa94f, 0xffe066, 0x7fe08a, 0x6fb8ff, 0xb48cff];
+      [[-16, -20, 13], [14, -22, 10]].forEach(([x, z, r]) => cols.forEach((cc, q) => {
+        add(new THREE.TorusGeometry(r - q * 0.42, 0.22, 8, 40, PI), U.toon(cc, { emissive: cc, emissiveIntensity: 0.3 }), x, -6, z);
+      }));
+      ispots(8, 6, 15, 0.6, 1905).forEach(([x, z]) => cloud(g, x, 0.4, z, 0.4, 0xffffff));
+    } else if (s.piece === 'cloudpillars'){
+      ispots(7, 7, 17, 1.0, 1906).forEach(([x, z], k) => {
+        const n = 3 + (k % 3);
+        for (let q = 0; q < n; q++) cloud(g, x, 0.5 + q * 1.1, z, 0.45 - q * 0.04, s.cl[q % 3]);
+        const st = add(new THREE.OctahedronGeometry(0.35, 0), U.toon(0x9ff3ff, { emissive: 0x9ff3ff, emissiveIntensity: 0.6 }), x, 0.9 + n * 1.1, z, { scale: [1, 1.5, 1] });
+        st.userData.base = st.position.y; st.userData.ph = k; st.userData.amp = 0.2; g.userData.bob.push(st); g.userData.spin.push(st);
+      });
+    } else if (s.piece === 'aurora'){
+      const cols = [0x7dffc8, 0x9f8fff, 0x7ef0ff, 0xff9ce0];
+      for (let k = 0; k < 5; k++){
+        const m = add(new THREE.PlaneGeometry(60, 9, 1, 1), new THREE.MeshBasicMaterial({ color: cols[k % 4], transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }),
+          R(-20, 20), R(24, 36), -70 + k * 6);
+        m.userData.ry = R(-0.3, 0.3); m.rotation.y = m.userData.ry; g.userData.wave.push(m);
+      }
+      ispots(9, 6, 17, 0.8, 1907).forEach(([x, z], k) => {
+        const h = R(0.8, 1.8);
+        add(new THREE.ConeGeometry(0.3 * Math.sqrt(h), h, 6), U.toon(c[k % 3], { emissive: c[k % 3], emissiveIntensity: 0.45 }), x, h / 2, z, { rot: [R(-0.2, 0.2), 0, R(-0.2, 0.2)] });
+      });
+    } else if (s.piece === 'arches'){
+      ispots(5, 8, 17, 1.4, 1908).forEach(([x, z, a]) => {
+        const ar = grp(x, 0, z); ar.rotation.y = -a + PI / 2;
+        [-1, 1].forEach(sd => add(new THREE.CylinderGeometry(0.22, 0.26, 3.2, 10), U.toon(0xfff6dc), sd * 1.1, 1.6, 0, { parent: ar }));
+        add(new THREE.TorusGeometry(1.1, 0.2, 8, 24, PI), gold, 0, 3.2, 0, { parent: ar });
+        const sun = add(new THREE.SphereGeometry(0.32, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffe066 }), 0, 3.6, 0, { parent: ar });
+        sun.userData.base = 3.6; sun.userData.ph = x; sun.userData.amp = 0.12; g.userData.bob.push(sun);
+      });
+    }
   }
   const texCache = {};
   function ptex(shape){
@@ -672,23 +901,25 @@
     U.tween(0.45, k => { el.style.transform = 'translate(-50%,-50%) scale(' + k + ')'; }, { ease: 'outBack' });
     U.tween(0.5, k => { el.style.opacity = String(1 - k); }, { delay: 2.0, done(){ el.remove(); } });
   }
-  let shownShadow = false;
+  let shownDim = 1;
+  const fxKind = (look, i) => look === 2 ? 'shadow' : look === 3 ? 'sky' : STAGES[i].fx;
   function swapNow(i){
     if (current) SC.scene.remove(current.root);
     current = cache[i] || (cache[i] = buildStage(i));
     SC.scene.add(current.root);
-    const dark = isShadow();
-    applyEnv(dark ? shadowEnv(i) : STAGES[i].env);
-    if (dark) FX.shadow.color = SH[i].fx;
-    makeParticles(dark ? 'shadow' : STAGES[i].fx);
-    setDressing(dark, i); shownShadow = dark; tintStage(current.root, dark ? i : null);
+    const look = curDim();
+    applyEnv(look === 2 ? shadowEnv(i) : look === 3 ? skyEnv(i) : STAGES[i].env);
+    if (look === 2) FX.shadow.color = SH[i].fx;
+    if (look === 3) FX.sky.color = SKY[i].fx;
+    makeParticles(fxKind(look, i));
+    setDressing(look, i); shownDim = look; tintStage(current.root, look > 1 ? i : null, look);
     stage = i; popT = 0; current.uni.value = 0;
   }
   let fading = null;
   function setStage(i, opts){
     opts = opts || {};
     i = ((Math.floor(i) % 8) + 8) % 8;
-    if (i === stage && !opts.force && shownShadow === isShadow()) return;
+    if (i === stage && !opts.force && shownDim === curDim()) return;
     if (fading){ fading.cancel(); fading = null; }
     const el = overlay();
     if (opts.fade === false || stage < 0){ el.style.opacity = '0'; swapNow(i); if (opts.banner) banner(stageName(i)); return; }
@@ -724,8 +955,8 @@
   bus.on('load', () => setStage(stateStage(), { fade: stage >= 0 }));
   bus.on('rebirth', () => setStage(stateStage()));                    // tree is hidden mid-cinematic: swap under a white flash
   bus.on('rebirthCinematicEnd', () => { if (stateStage() !== stage) setStage(stateStage()); banner(stageName(stage)); });
-  bus.on('settings', s => { if (s && current && parts && Math.round(parts.f.n * (s.graphics === 'low' ? 0.3 : 1)) !== parts.n) makeParticles(shownShadow ? 'shadow' : STAGES[stage].fx); });
-  bus.on('unload', () => { if (shownShadow && stage >= 0) setTimeout(() => { if (!isShadow() && shownShadow) setStage(stage, { force: true, fade: false }); }, 0); });   // left the Shadow Realm for the menu
+  bus.on('settings', s => { if (s && current && parts && Math.round(parts.f.n * (s.graphics === 'low' ? 0.3 : 1)) !== parts.n) makeParticles(fxKind(shownDim, stage)); });
+  bus.on('unload', () => { if (shownDim > 1 && stage >= 0) setTimeout(() => { if (curDim() === 1 && shownDim > 1) setStage(stage, { force: true, fade: false }); }, 0); });   // left the Shadow Realm / Sky Isles for the menu
 
   swapNow(0);
 

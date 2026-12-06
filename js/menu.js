@@ -46,7 +46,7 @@
     root = document.createElement('div');
     root.id = 'menu-root';
     root.className = 'passthrough';
-    root.innerHTML = `<div class="menu-vignette"></div><div class="menu-online card-panel" aria-live="off"><i class="online-dot"></i><b class="online-n">0</b> <span><span class="online-pl">players </span>online</span></div><div class="season-cd card-panel"><div class="sc-title outlined">SEASON 1</div><div class="sc-time"></div><div class="sc-sub"></div></div><div class="menu-col"><div class="menu-logo">${LOGO_SVG}</div><div class="menu-panel card-panel" role="dialog"></div></div>`;
+    root.innerHTML = `<div class="menu-vignette"></div><div class="menu-online card-panel" aria-live="off"><i class="online-dot"></i><b class="online-n">0</b> <span><span class="online-pl">players </span>online</span></div><div class="season-cd card-panel"><div class="sc-title outlined">SEASON 2</div><div class="sc-time"></div><div class="sc-sub"></div></div><div class="menu-col"><div class="menu-logo">${LOGO_SVG}</div><div class="menu-panel card-panel" role="dialog"></div></div>`;
     document.getElementById('ui-layer').appendChild(root);
     if (TCS.i18n){ const lg = document.createElement('label'); lg.className = 'menu-lang card-panel'; lg.innerHTML = '<span class="ml-ic" aria-hidden="true">🌐</span>'; lg.appendChild(TCS.i18n.select()); root.appendChild(lg); }   // language (js/i18n.js)
     logo = root.querySelector('.menu-logo');
@@ -56,8 +56,8 @@
     startSeason(root.querySelector('.season-cd'));
   }
 
-  // Season 1 countdown on the title screen: 9 PM Eastern (EST, UTC-5), December 1 2026, the same moment for every player
-  const SEASON_AT = TCS.data.SEASON_AT;
+  // Season 2 countdown on the title screen: 9 PM Eastern (EST, UTC-5), Wednesday December 9 2026, the same moment for every player
+  const SEASON_AT = TCS.data.SEASON2_AT;
   function startSeason(el){
     const time = el.querySelector('.sc-time'), sub = el.querySelector('.sc-sub');
     const pad = n => (n < 10 ? '0' : '') + n;
@@ -69,8 +69,8 @@
         done = live;
         el.classList.toggle('live', live);
         sub.innerHTML = live
-          ? 'A <b>new dimension</b> is open! Everyone starts at <b>0%</b>.'
-          : 'A <b>new dimension</b> opens and everyone starts at <b>0%</b>. Everyone on the leaderboards now, in every category, gets a <b>special cosmetic</b> no one else will ever have.';
+          ? 'The <b>Sky Isles</b> are open! Everyone starts at <b>0%</b>.'
+          : 'The <b>Sky Isles</b> open and everyone starts at <b>0%</b>. Everyone on a <b>Shadow Realm</b> leaderboard gets the <b>Sky Founder&#39;s Halo</b>, and the top 3 also get <b>Sky Champion Wings</b>.';
       }
       if (live){ time.innerHTML = '<span class="sc-now outlined">IS HERE!</span>'; return; }
       const s = Math.floor(left / 1000);
@@ -235,7 +235,7 @@
   function askDelete(user, slot){
     const info = TCS.state.slotInfo(user, slot); if (!info) return;
     const U = TCS.util, name = info.profileName || ('Profile ' + (slot + 1));
-    const shadow = TCS.state.slotInfo(user, slot + 3);
+    const shadow = TCS.state.slotInfo(user, slot + 3), sky = TCS.state.slotInfo(user, slot + 6);
     const box = document.createElement('div'); box.className = 'del-modal';
     box.innerHTML = `<div class="del-box card-panel" role="alertdialog" aria-modal="true">
       <h2 class="outlined del-title">Delete profile?</h2>
@@ -244,7 +244,7 @@
         <span><b>Wood</b>${esc(U.fmt(info.lifetimeWood))}</span><span><b>Rebirths</b>${info.rebirths}</span>
         <span><b>Tree</b>${esc(info.species)}</span><span><b>Time</b>${esc(U.fmtTime(info.playTime))}</span>
       </div>
-      <div class="del-warn"><b>All of this progress will be gone forever.</b><br>Your upgrades, pets, outfits and achievements on this profile are lost${shadow ? ', and so is its Shadow Realm save' : ''}.<br>This can't be undone, not even by an admin.</div>
+      <div class="del-warn"><b>All of this progress will be gone forever.</b><br>Your upgrades, pets, outfits and achievements on this profile are lost${shadow && sky ? ', and so are its Shadow Realm and Sky Isles saves' : shadow ? ', and so is its Shadow Realm save' : sky ? ', and so is its Sky Isles save' : ''}.<br>This can't be undone, not even by an admin.</div>
       <label class="del-label">Type DELETE to confirm:</label>
       <input class="del-input" maxlength="10" autocomplete="off" spellcheck="false" placeholder="DELETE">
       <div class="menu-row del-row">
@@ -319,8 +319,11 @@
         return CL.pullSlot(slot).finally(() => { TCS.menu._pulled = true; try { TCS.menu.startGame(username, slot); } finally { TCS.menu._pulled = false; } });
       }
       if (TCS.ac && TCS.ac.banned()){ TCS.menu.open('profiles'); return; }   // banned: the ban screen, never the game
-      // Play on a profile resumes the dimension it was last played in (its Shadow Realm save = slot + 3)
-      if (slot < 3 && TCS.state.seasonOpen() && TCS.store.get('tcs_dim_' + String(username).toLowerCase() + '_' + slot) === '2' && TCS.state.slotInfo(username, slot + 3)) slot += 3;
+      // Play on a profile resumes the dimension it was last played in (its Shadow Realm save = slot + 3, Sky Isles = slot + 6)
+      if (slot < 3){
+        const last = +TCS.store.get('tcs_dim_' + String(username).toLowerCase() + '_' + slot) || 1;
+        if (last > 1 && TCS.state.dimOpen(last) && TCS.state.slotInfo(username, slot + 3 * (last - 1))) slot += 3 * (last - 1);
+      }
       TCS.accounts.current = username;
       TCS.state.load(username, slot);
       enterGame(username, slot);

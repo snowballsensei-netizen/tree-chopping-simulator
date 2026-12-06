@@ -42,11 +42,11 @@ service cloud.firestore {
         && ownsName(request.resource.data.usernameLower);
       allow delete: if false;
 
-      // save slots 0..2 (Dimension 1) and 3..5 (the same profiles' Shadow Realm saves, Season 1)
+      // save slots 0..2 (Dimension 1), 3..5 (the same profiles' Shadow Realm saves, Season 1), 6..8 (their Sky Isles saves, Season 2)
       match /slots/{slot} {
         allow read: if isOwner(uid) || isShiv();
         allow create, update: if isOwner(uid)
-          && slot in ['0', '1', '2', '3', '4', '5']
+          && slot in ['0', '1', '2', '3', '4', '5', '6', '7', '8']
           && request.resource.data.keys().hasOnly(['uid', 'username', 'usernameLower', 'slot', 'lastSaved', 'profileName',
                'wood', 'lifetimeWood', 'rebirths', 'speciesIndex', 'playTime', 'data'])
           && request.resource.data.uid == uid
@@ -67,7 +67,7 @@ service cloud.firestore {
         allow read, delete: if isOwner(uid);
         allow create: if isShiv()
           && request.resource.data.keys().hasOnly(['slot', 'amount', 'kind', 'by', 'at'])
-          && request.resource.data.slot in [0, 1, 2, 3, 4, 5]
+          && request.resource.data.slot in [0, 1, 2, 3, 4, 5, 6, 7, 8]
           && num(request.resource.data.amount) && request.resource.data.amount != 0
           && (!('kind' in request.resource.data) || request.resource.data.kind == 'logs'
             || (request.resource.data.kind == 'acorns' && request.resource.data.amount is int)
@@ -129,6 +129,8 @@ service cloud.firestore {
     // Season 1 starts 9 PM Eastern, Dec 1 2026 = 2026-12-02 02:00 UTC (js/data.js SEASON_AT): Dimension 1 boards freeze then
     // (they decide the Founder's Crown / Shadow Champion Wings), and the Shadow Realm boards (leaderboard2) open.
     function seasonStart() { return timestamp.date(2026, 12, 2) + duration.value(2, 'h'); }
+    // Season 2 (data.js SEASON2_AT): 9 PM Eastern Dec 9 2026 = 2026-12-10 02:00 UTC. Shadow Realm boards freeze, Sky Isles boards (leaderboard3) open.
+    function season2Start() { return timestamp.date(2026, 12, 10) + duration.value(2, 'h'); }
     function okBoard(uid) {
       return signedIn()
         && request.resource.data.keys().hasOnly(['username', 'wins', 'logs', 'rebirths', 'acorns', 'elo', 'at'])
@@ -152,7 +154,12 @@ service cloud.firestore {
     }
     match /leaderboard2/{uid} {
       allow read: if true;
-      allow create, update: if okBoard(uid) && request.time >= seasonStart();
+      allow create, update: if okBoard(uid) && request.time >= seasonStart() && request.time < season2Start();
+      allow delete: if false;
+    }
+    match /leaderboard3/{uid} {
+      allow read: if true;
+      allow create, update: if okBoard(uid) && request.time >= season2Start();
       allow delete: if false;
     }
 

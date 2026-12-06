@@ -43,5 +43,23 @@
 /* leaderboard: switch between the Shadow Realm and the frozen Dimension 1 standings (after the season starts) */
 #menu-root .lb-dim{margin-left:auto;font-family:var(--font);font-size:14px;padding:3px 8px;border:3px solid var(--ink);border-radius:9px;background:#9b5cff;color:#fff;cursor:pointer;white-space:nowrap}
 #menu-root .lb-dim[hidden]{display:none}
-#menu-root .lb-card[data-dim="2"] .lb-dim{background:#62c94a}
+#menu-root .lb-dim[data-to="1"]{background:#62c94a}
+#menu-root .lb-dim[data-to="2"]{background:#9b5cff}
+#menu-root .lb-dim[data-to="3"]{background:#4aa8ff}
+#menu-root .lb-card[data-dim="3"] .lb-title{color:#7ec8ff}
 #menu-root .lb-card[data-dim="2"] .lb-title{color:#c9a6ff}
+
+/* Season 2: Sky Isles portal look, the TRAVEL TO list, the sky swirl */
+.icon-btn.portal-btn.in-sky{background:#2f8fe0}
+#portal-card.sky{background:linear-gradient(180deg,#5fb8ff,#bfe6ff);color:#1b1b1b}
+#portal-card.sky .pc-h{color:#fff}
+.pc-list{display:flex;flex-direction:column;gap:6px;width:100%}
+.pc-dest{display:flex;align-items:center;gap:8px;width:100%;padding:5px 10px;font-size:19px;text-align:left;color:#fff}
+.pc-dest.d1{background:#4fb43c}.pc-dest.d2{background:#7b44e0}.pc-dest.d3{background:#3a9cf0}
+.pc-dest.locked{filter:saturate(.45) brightness(.9);cursor:not-allowed}
+.pc-di{width:30px;height:30px;flex:none}.pc-di svg{width:100%;height:100%}
+.pc-dn{flex:1}
+.pc-ds{font-size:14px;background:rgba(0,0,0,.25);border-radius:8px;padding:1px 7px;white-space:nowrap}
+#portal-card.many .pc-btns .pc-no{flex:0 1 auto;min-width:50%;margin:0 auto}
+#portal-fx.sky{background:radial-gradient(circle,rgba(255,255,255,0) 0%,rgba(150,210,255,.97) 60%)}
+#portal-fx.sky .pf-swirl{background:conic-gradient(from 0deg,#ffffff,#8fd8ff,#ffd23f,#bfe6ff,#ffffff)}
