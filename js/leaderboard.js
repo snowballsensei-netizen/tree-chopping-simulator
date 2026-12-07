@@ -30,6 +30,7 @@
   const season2Open = () => Date.now() >= SEASON2_AT;
   const liveDim = () => season2Open() ? 3 : seasonOpen() ? 2 : 1;   // the board players write to now; older ones are final standings
   const DIM_AT = { 2: SEASON_AT, 3: SEASON2_AT };
+  const FAST_AT = Date.UTC(2026, 11, 7, 18, 0), FAST = 2;   // Shadow Realm / Sky Isles board players: 2x pace from Dec 7 2026 18:00 UTC
   const SHADOW_SHIFT_H = 13;
   const DAY_H = 24;
   const LOG_BOOST = 4;   // logs board: bots hold 4x more (see swing)
@@ -284,7 +285,13 @@
     if (b.boost && dim < 2 && tHours > BOOST_H) return b.boost.H0 + b.boost.G * (tHours - BOOST_H);
     let H = hoursAt(b, tHours);
     // Shadow Realm bot days start 13 h before the opening (8 AM ET), so evening players start right away; only hours after it count
-    if (dim >= 2) H = tHours <= SHADOW_SHIFT_H ? 0 : H - hoursAt(b, SHADOW_SHIFT_H);
+    if (dim >= 2){
+      const base = x => x <= SHADOW_SHIFT_H ? 0 : hoursAt(b, x) - hoursAt(b, SHADOW_SHIFT_H);
+      H = base(tHours);
+      // from FAST_AT the live boards' players play twice as fast (the Sky Isles: from their opening)
+      const tF = (FAST_AT - (DIM_AT[dim] - SHADOW_SHIFT_H * 3600000)) / 3600000;
+      if (tHours > tF) H += (FAST - 1) * (H - base(Math.max(tF, SHADOW_SHIFT_H)));
+    }
     if (dim < 2 && tHours > SPEED_FROM_H){
       let out = hoursAt(b, SPEED_STEPS[0][0]);
       SPEED_STEPS.forEach(([from, k], j) => {
@@ -324,6 +331,15 @@
     return out;
   }
   const nowTick = () => Math.floor(Date.now() / TICK_MS);
+  // one board player's stats at a tick (same clock as at()); null if they haven't played yet
+  function statsOfBot(name, dim, tick){
+    dim = dim === 3 ? 3 : dim === 2 ? 2 : 1; tick = tick == null ? nowTick() : tick;
+    if (dim === 1) tick = Math.min(tick, seasonTick());
+    if (dim === 2) tick = Math.min(tick, season2Tick());
+    const b = (dim === 3 ? KBOTS : dim === 2 ? SBOTS : BOTS).find(x => x.name === name); if (!b) return null;
+    const t = (tick * TICK_MS - (dim >= 2 ? DIM_AT[dim] - SHADOW_SHIFT_H * 3600000 : EPOCH)) / 3600000;
+    return dim >= 2 && t <= SHADOW_SHIFT_H ? null : botStats(b, t, dim);
+  }
 
   /* ranked Elo board (bots). Ranked opened RANKED_AT: everyone starts at 400. About 3 in 4 Shadow Realm players play
      ranked (a share of their play time). Each has a level E* (skill + luck: most settle 400-800, a few reach 1100-1500,
@@ -601,20 +617,43 @@
      steadily: from place `from` to just under that player, then up to their level by `at` + `ramp`. After that:
        above: a few % above them (up to +7%), dipping up to 1.2% behind about 10% of the time
        below: a few % behind them (up to -7%), passing them by up to 1.2% about 10% of the time
-     Each stat has its own phase. A rival is only shown while the player he follows is on the fetched board. */
+     Each stat has its own phase. A rival is only shown while the player he follows is on the fetched board.
+     From SLOW_AT (Dec 7 2026) a caught-up rival no longer shadows the player: he grows 20% slower than them from where both stood
+     then (ANCHOR: the player's value, the rival's = that +-3%) - counts by 0.8 x the player's gain, logs by (player ratio)^0.8 - with
+     his own slow +-6% swing, so the gap opens up and changes over the day. Sky Isles boards start at 0: 0.8 x the player from the start. */
   const HOUR = 3600 * 1000;
   const RIVALS = [
     { id: 'b_rival', name: 'GG_ShanksDaGOAT', of: 'yatzy7521', at: Date.UTC(2026, 11, 4, 18), ramp: 24 * HOUR, from: 30, side: 1, ph: 0 },
     { id: 'b_rival2', name: 'GG_밴먹음', of: 'limmm', at: Date.UTC(2026, 11, 4, 19), ramp: 48 * HOUR, from: 40, side: -1, ph: 2.1 }
   ];
   const RIVAL_PH = { wins: 0, logs: 1.3, rebirths: 2.6, acorns: 3.9, elo: 5.2 };
+  const SLOW_AT = Date.UTC(2026, 11, 7, 16, 30), SLOW = 0.8;
+  const ANCHOR = {   // Shadow Realm values of the followed players at SLOW_AT
+    yatzy7521: { wins: 202, logs: 5.66e92, rebirths: 217, acorns: 147150, elo: 759 },
+    limmm: { wins: 93, logs: 4.5e59, rebirths: 132, acorns: 53813, elo: 653 }
+  };
+  // the rival's caught-up value for the player's value v
+  function slowTop(R, v, stat, now, dim){
+    const ph = (RIVAL_PH[stat] || 0) + R.ph;
+    const sw = 1 + 0.045 * Math.sin(2 * Math.PI * now / (13.7 * HOUR) + ph) + 0.02 * Math.sin(2 * Math.PI * now / (4.3 * HOUR) + 2 * ph);
+    const a = dim === 2 && ANCHOR[R.of] ? ANCHOR[R.of][stat] : 0;
+    let base;
+    if (stat === 'logs'){
+      const v0 = a > 0 ? a : 1e6, r0 = a > 0 ? v0 * (1 + 0.03 * R.side) : v0;
+      base = v <= v0 ? r0 * v / v0 : r0 * Math.pow(v / v0, SLOW);
+    } else if (stat === 'elo'){
+      const v0 = a > 0 ? a : 400;
+      base = v0 * (1 + 0.03 * R.side) + SLOW * (v - v0);
+    } else base = a > 0 ? a * (1 + 0.03 * R.side) + SLOW * (v - a) : SLOW * v;
+    return Math.max(0, base * (stat === 'elo' ? 1 + (sw - 1) * 0.3 : sw));
+  }
   const lerpLog = (a, b, f) => a > 0 && b > 0 ? Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * f) : a + (b - a) * f;
   // R = rival, v = the followed player's value, vals = everyone else's values on that board (high to low), yi = their index in vals
-  function rivalValue(R, v, stat, now, vals, yi){
+  function rivalValue(R, v, stat, now, vals, yi, dim){
     const k = (now - R.at) / R.ramp; if (!(v > 0) || k < 0) return 0;
     const climb = 1 - 4 * HOUR / R.ramp, ph = (RIVAL_PH[stat] || 0) + R.ph;
     const m = R.side * (0.03 + 0.028 * Math.sin(2 * Math.PI * now / (5.3 * HOUR) + ph) + 0.014 * Math.sin(2 * Math.PI * now / (1.9 * HOUR) + 1 + ph));
-    const top = v * (1 + m);
+    const slow = now >= SLOW_AT, top = slow ? slowTop(R, v, stat, now, dim || 2) : v * (1 + m);
     vals = vals || []; yi = yi >= 0 ? yi : 0;
     const start = Math.max(yi + 1, Math.min(R.from - 1, vals.length - 1));   // index he starts just above
     let out;
@@ -630,11 +669,11 @@
     }
     if (stat !== 'logs'){   // whole numbers: keep the lead / gap visible once he has caught up
       out = Math.round(out);
-      if (k >= 1) out = m >= 0 ? Math.max(out, v + 1) : Math.min(out, Math.max(0, v - 1));
+      if (k >= 1 && !slow) out = m >= 0 ? Math.max(out, v + 1) : Math.min(out, Math.max(0, v - 1));
     }
     return out;
   }
-  LB._rivalValue = (v, stat, now, vals, yi, n) => rivalValue(RIVALS[n || 0], v, stat, now, vals, yi);
+  LB._rivalValue = (v, stat, now, vals, yi, n, dim) => rivalValue(RIVALS[n || 0], v, stat, now, vals, yi, dim);
   LB._rivals = RIVALS;
 
   // frozen: Dimension 1 after the season start shows the final standings (stored entries only, no live override)
@@ -656,7 +695,7 @@
       rows = rows.filter(r => !(r.name && r.name.toLowerCase() === R.name.toLowerCase()));
       const y = rows.find(r => r.name && r.name.toLowerCase() === R.of);
       const vals = rows.map(r => r.value).sort((a, b) => b - a), yi = y ? vals.indexOf(y.value) : -1;
-      const rv = y ? rivalValue(R, y.value, stat, Date.now(), vals, yi) : 0;
+      const rv = y ? rivalValue(R, y.value, stat, Date.now(), vals, yi, dim) : 0;
       if (rv > 0) rows.push({ id: R.id, name: R.name, value: rv });
     });
     rows.sort((a, b) => b.value - a.value || (a.id < b.id ? -1 : 1));
@@ -752,6 +791,26 @@
     if (season2Open()) LB.checkAwards(2).then(a => { if (a) revoke(2, a); applyAwards(a); });
   };
   bus.on('load', () => setTimeout(awardsNow, 1500));
+
+  /* solucky: the owner's account for the board player of that name. Each of its saves takes over the board player's stats for that
+     dimension the first time it loads (d.soluckySeed), then plays on normally; the board keeps showing the board player's row. */
+  LB.statsOfBot = statsOfBot;
+  function seedSolucky(){
+    const S = TCS.state, cl = C();
+    if (!S || !S.loaded || !cl || String(cl.username || '').toLowerCase() !== SOLUCKY) return;
+    const d = S.data, dim = S.dim(); if (d.soluckySeed) return;
+    const st = statsOfBot(SOLUCKY, dim); d.soluckySeed = Date.now();
+    if (st && st.rebirths >= ((d.stats && d.stats.rebirths) || 0)){
+      d.wood = Math.max(d.wood || 0, st.logs); d.lifetimeWood = Math.max(d.lifetimeWood || 0, st.logs);
+      d.stats.rebirths = st.rebirths; d.speciesIndex = d.species = st.rebirths;
+      d.duelWins = Math.max(d.duelWins || 0, st.wins);
+      d.acornsEarned = Math.max(d.acornsEarned || 0, st.acorns); d.acorns = Math.max(d.acorns || 0, st.acorns);
+    }
+    S.save();
+    Promise.resolve(TCS.cloud && TCS.cloud.flush && TCS.cloud.flush()).catch(() => {}).then(() => { if (st) location.reload(); });
+  }
+  LB._seedSolucky = seedSolucky;
+  bus.on('load', () => setTimeout(seedSolucky, 600));
   setInterval(() => { if (TCS.state && TCS.state.loaded) awardsNow(); }, 60000);   // a game left open across the season start
 
   /* ---------- UI ---------- */
