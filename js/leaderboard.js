@@ -726,12 +726,30 @@
   LB._applyAwards = applyAwards;
   // hand-granted season awards (players the automatic check missed), by account username
   const GRANTED = { yatzy7521: { founder: true, champion: true, season: 1 } };
+  // take back season items a save holds without having earned them (the old daily gift could hand out the crowns): a season's items
+  // stay only if that season is open and the account's award check (or GRANTED) says so; no account = never on a board
+  function revoke(season, a){
+    const S = TCS.state; if (!S || !S.loaded) return;
+    const Z = SEASONS[season], d = S.data, c = d.cosmetics, cl = C(), g = cl && cl.username && GRANTED[String(cl.username).toLowerCase()];
+    const ok = { crown: !!(a && a.founder) || !!(g && g.season === season && g.founder), wings: !!(a && a.champion) || !!(g && g.season === season && g.champion) };
+    let changed = false;
+    [['crown', Z.crown], ['wings', Z.wings]].forEach(([k, id]) => {
+      if (!c[id] || ok[k]) return;
+      delete c[id]; changed = true;
+      Object.keys(d.equipped || {}).forEach(sl => { if (d.equipped[sl] === id){ d.equipped[sl] = null; bus.emit('equip', { slot: sl, id: null }); } });
+    });
+    if (changed) S.save();
+  }
+  LB._revoke = revoke;
   const awardsNow = () => {
+    const cl = C(), signedIn = !!(cl && cl.uid && db());
+    if (!season2Open()) revoke(2, null);   // nobody has the Sky items before Season 2
     if (!seasonOpen()) return;
-    const cl = C(), g = cl && cl.username && GRANTED[String(cl.username).toLowerCase()];
+    const g = cl && cl.username && GRANTED[String(cl.username).toLowerCase()];
     if (g) applyAwards(g);
-    LB.checkAwards(1).then(applyAwards);
-    if (season2Open()) LB.checkAwards(2).then(applyAwards);
+    if (!signedIn){ revoke(1, null); if (season2Open()) revoke(2, null); return; }
+    LB.checkAwards(1).then(a => { if (a) revoke(1, a); applyAwards(a); });   // null = check failed: keep everything
+    if (season2Open()) LB.checkAwards(2).then(a => { if (a) revoke(2, a); applyAwards(a); });
   };
   bus.on('load', () => setTimeout(awardsNow, 1500));
   setInterval(() => { if (TCS.state && TCS.state.loaded) awardsNow(); }, 60000);   // a game left open across the season start

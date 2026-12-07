@@ -49,7 +49,7 @@
   const minutesOfLogs = min => Math.ceil(Math.max(baseRate() * 60 * min, minPer10() * min / 10));
   function unowned(){
     const d = S().data, all = [].concat(D.COSMETICS.hat, D.COSMETICS.face, D.COSMETICS.boots);
-    return all.filter(c => !d.cosmetics[c.id]);
+    return all.filter(c => !d.cosmetics[c.id] && !c.special);   // season items (Founder's Crown, Sky halo...) are earned on the leaderboards only
   }
   function reward(streak){
     const day = cycleDay(streak), min = MINUTES[day - 1];
