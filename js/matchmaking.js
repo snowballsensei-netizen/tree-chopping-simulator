@@ -183,7 +183,7 @@
      Elo starts at 400 (data.mm.elo, per profile; peak, rw / rl = ranked record). Opponents are rated near you (±70).
      Win +5..+20 / lose −5..−20: more for beating a stronger bot, less for losing to one. Ranked pays Elo only (no logs);
      a win still counts as a duel win (leaderboard, quests). Bot speed by Elo (taps/s before EASE, like the streak bands):
-     <600: 10-18 · 600-800: 18-30 · 800+: 30-48, still rising above 1100 (cap 60).
+     <600: 10-18 · 600-800: 18-30 · 800+: 26-34, still rising above 1100 (cap 40).
      Opponents under 600 are mostly the matchmaking bots (random handles) with a few leaderboard names; from 600 most are
      leaderboard players and many wear the Shadow crown (from 800 some also have the Shadow Champion Wings). */
   const ELO0 = 400, ELO_MIN = 100;
@@ -198,7 +198,7 @@
   function rankedBand(e){
     if (e < 600) return clamp(10 + 8 * (e - 400) / 200, 7, 18);
     if (e < 800) return 18 + 12 * (e - 600) / 200;
-    return Math.min(60, 30 + 18 * (e - 800) / 300);
+    return Math.min(40, 26 + 8 * (e - 800) / 300);   // eased: 17.3 at 800, 22.7 at 1100 (was 30-48 taps/s, cap 60)
   }
   // Elo change for me vs opp: win +5..+20, loss −5..−20
   function eloDelta(me, opp, won){
