@@ -763,10 +763,12 @@
     try { TCS.audio.play('achievement'); } catch(e){}
   }
   LB._applyAwards = applyAwards;
-  // hand-granted season awards (players the automatic check missed), by account username
-  const GRANTED = { yatzy7521: { founder: true, champion: true, season: 1 } };
-  // take back season items a save holds without having earned them (the old daily gift could hand out the crowns): a season's items
-  // stay only if that season is open and the account's award check (or GRANTED) says so; no account = never on a board
+  // Season 1 award holders by account username: the players on the frozen Dimension 1 boards when Season 1 started (top 3 = wings).
+  // Re-applied on every load, so a crown or wings that went missing comes back; nobody else gets them.
+  const S1W = { founder: true, champion: true, season: 1 }, S1F = { founder: true, champion: false, season: 1 };
+  const GRANTED = { yatzy7521: S1W, crochet: S1W, cube1234: S1W, masteroftiki: S1F, theyluv_luciaaa: S1F, shiv: S1F };
+  // take back the Sky Isles items (the old daily gift could hand out the Sky halo) while Season 2 is not open yet. Earned season items
+  // are never taken: the Season 1 check is not used for this (re-checking the frozen boards later missed real holders)
   function revoke(season, a){
     const S = TCS.state; if (!S || !S.loaded) return;
     const Z = SEASONS[season], d = S.data, c = d.cosmetics, cl = C(), g = cl && cl.username && GRANTED[String(cl.username).toLowerCase()];
@@ -786,9 +788,9 @@
     if (!seasonOpen()) return;
     const g = cl && cl.username && GRANTED[String(cl.username).toLowerCase()];
     if (g) applyAwards(g);
-    if (!signedIn){ revoke(1, null); if (season2Open()) revoke(2, null); return; }
-    LB.checkAwards(1).then(a => { if (a) revoke(1, a); applyAwards(a); });   // null = check failed: keep everything
-    if (season2Open()) LB.checkAwards(2).then(a => { if (a) revoke(2, a); applyAwards(a); });
+    if (!signedIn) return;
+    LB.checkAwards(1).then(applyAwards);
+    if (season2Open()) LB.checkAwards(2).then(applyAwards);
   };
   bus.on('load', () => setTimeout(awardsNow, 1500));
 

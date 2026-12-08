@@ -47,15 +47,23 @@ const ok = (n, v, x) => { v ? pass++ : fail++; console.log((v ? 'PASS ' : 'FAIL 
   ok('seeding happens once per save (progress is kept)', again);
   ok('solucky is a friendable player, not a bot', await P.evaluate(() => !TCS.leaderboard.isBot('solucky') && !(TCS.mmBots && TCS.mmBots.isBot('solucky'))));
 
-  // ---- season items not earned are taken back (this account is on no board)
+  // ---- Season 1 items are never taken; Sky items go before Season 2 opens
   const Q = await join('crowntest' + Date.now().toString(36).slice(-4));
   await Q.click('.slot[data-slot="0"][data-act=new]'); await Q.waitForFunction(() => TCS.state.loaded); await Q.waitForTimeout(800);
   await Q.evaluate(() => { const d = TCS.state.data; ['founder', 'shadowwings', 'skyhalo', 'skywings'].forEach(id => d.cosmetics[id] = true); d.equipped.hat = 'founder'; d.equipped.back = 'shadowwings'; d.cosmetics.beanie = true; TCS.state.save(); });
   await Q.reload(); await Q.waitForFunction(() => window.TCS && TCS.ready, null, { timeout: 30000 }); await Q.waitForTimeout(1500);
   if (!(await Q.evaluate(() => TCS.state.loaded))) await playSlot(Q, 0);
-  await Q.waitForFunction(() => !TCS.state.data.cosmetics.founder, null, { timeout: 15000 }).catch(() => {});
+  await Q.waitForFunction(() => !TCS.state.data.cosmetics.skyhalo, null, { timeout: 15000 }).catch(() => {}); await Q.waitForTimeout(3000);
   const c = await Q.evaluate(() => ({ cos: Object.keys(TCS.state.data.cosmetics).filter(k => TCS.state.data.cosmetics[k]), eq: TCS.state.data.equipped }));
-  ok('unearned crown, wings and Sky items are taken back and unequipped', !c.cos.some(k => ['founder', 'shadowwings', 'skyhalo', 'skywings'].includes(k)) && c.cos.includes('beanie') && !c.eq.hat && !c.eq.back, c);
+  ok("Founder's Crown and Shadow Wings are kept (and stay equipped), Sky items are taken before Season 2", c.cos.includes('founder') && c.cos.includes('shadowwings') && !c.cos.includes('skyhalo') && !c.cos.includes('skywings') && c.eq.hat === 'founder' && c.eq.back === 'shadowwings', c);
+  // ---- a Season 1 holder who lost them gets them back on load
+  const W = await join('crochet');
+  await W.click('.slot[data-slot="0"][data-act=new]'); await W.waitForFunction(() => TCS.state.loaded);
+  await W.waitForFunction(() => TCS.state.data.cosmetics.founder && TCS.state.data.cosmetics.shadowwings, null, { timeout: 15000 }).catch(() => {});
+  ok('a Season 1 top-3 holder (crochet) gets the crown and wings back', await W.evaluate(() => !!(TCS.state.data.cosmetics.founder && TCS.state.data.cosmetics.shadowwings)));
+  const N = await join('notaholder' + Date.now().toString(36).slice(-4));
+  await N.click('.slot[data-slot="0"][data-act=new]'); await N.waitForFunction(() => TCS.state.loaded); await N.waitForTimeout(4000);
+  ok('nobody else is given them', await N.evaluate(() => !TCS.state.data.cosmetics.founder && !TCS.state.data.cosmetics.shadowwings));
   ok('no page errors', errs.length === 0, errs.slice(0, 3));
   console.log(pass + '/' + (pass + fail) + ' passed');
   await b.close(); srv.close(); process.exit(fail ? 1 : 0);
