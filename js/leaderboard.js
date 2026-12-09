@@ -366,12 +366,7 @@
     SEASON2_AT, season2Open, season2Tick, liveDim, _botStats: botStats, _hoursAt: hoursAt, _rebirthsOf: rebirthsOf, _log10LogsAt: log10LogsAt, _acornsAt: acornsAt, EPOCH, ELITE_N, ELITE_H, makeHandles, kinds: NAMES.kinds, REAL_TAKEN };
   // every bot name (lower-case), so nobody can sign up as one and friend requests to them look normal
   const BOT_NAMES = {}; BOTS.forEach(b => { BOT_NAMES[b.name.toLowerCase()] = b.name; });
-  BOT_NAMES['gg_shanksdagoat'] = 'GG_ShanksDaGOAT';   // the rivals (see merge): nobody can sign up as them
-  BOT_NAMES['gg_밴먹음'] = 'GG_밴먹음';
   delete BOT_NAMES[SOLUCKY];   // a real account (see SOLUCKY)
-  // the rivals aren't in BOTS (no generated stats): online hours and duel style come from these stand-ins (friends.js botStyle)
-  const STAND_IN = { 'gg_shanksdagoat': { i: 4242, join: 0, skill: 0.95 }, 'gg_밴먹음': { i: 4343, join: 0, skill: 0.75 } };
-  LB._standIn = n => STAND_IN[String(n || '').toLowerCase()] || null;
   LB.botDisplay = name => BOT_DISPLAY[String(name || '').toLowerCase()] || null;
   LB.isBot = name => Object.prototype.hasOwnProperty.call(BOT_NAMES, String(name || '').trim().toLowerCase());
   LB.botName = name => BOT_NAMES[String(name || '').trim().toLowerCase()] || null;
@@ -381,7 +376,7 @@
     const low = String(name || '').trim().toLowerCase();
     if (LB._onlineTest && Object.prototype.hasOwnProperty.call(LB._onlineTest, low)) return !!LB._onlineTest[low];
     const n = BOT_NAMES[low]; if (!n) return false;
-    const b = BOTS.find(x => x.name === n) || LB._standIn(n);
+    const b = BOTS.find(x => x.name === n);
     const t = ((now == null ? Date.now() : now) - EPOCH) / 3600000, dayAbs = Math.floor(t / DAY_H);
     if (dayAbs - b.join < 0) return false;
     const start = 8 + 15 * h01(b.i * 7919, dayAbs), len = 1 + 3 * h01(b.i * 104729 + 3, dayAbs), x = t - dayAbs * DAY_H;
@@ -612,70 +607,6 @@
   };
   LB._dn = () => dnMap;
 
-  /* ---------- rivals ----------
-     On the live Shadow Realm boards each rival follows one real player's entry (`of`). From `at` he climbs the ranks
-     steadily: from place `from` to just under that player, then up to their level by `at` + `ramp`. After that:
-       above: a few % above them (up to +7%), dipping up to 1.2% behind about 10% of the time
-       below: a few % behind them (up to -7%), passing them by up to 1.2% about 10% of the time
-     Each stat has its own phase. A rival is only shown while the player he follows is on the fetched board.
-     From SLOW_AT (Dec 7 2026) a caught-up rival no longer shadows the player: he grows 20% slower than them from where both stood
-     then (ANCHOR: the player's value, the rival's = that +-3%) - counts by 0.8 x the player's gain, logs by (player ratio)^0.8 - with
-     his own slow +-6% swing, so the gap opens up and changes over the day. Sky Isles boards start at 0: 0.8 x the player from the start. */
-  const HOUR = 3600 * 1000;
-  const RIVALS = [
-    { id: 'b_rival', name: 'GG_ShanksDaGOAT', of: 'yatzy7521', at: Date.UTC(2026, 11, 4, 18), ramp: 24 * HOUR, from: 30, side: 1, ph: 0 },
-    { id: 'b_rival2', name: 'GG_밴먹음', of: 'limmm', at: Date.UTC(2026, 11, 4, 19), ramp: 48 * HOUR, from: 40, side: -1, ph: 2.1 }
-  ];
-  const RIVAL_PH = { wins: 0, logs: 1.3, rebirths: 2.6, acorns: 3.9, elo: 5.2 };
-  const SLOW_AT = Date.UTC(2026, 11, 7, 16, 30), SLOW = 0.8;
-  const ANCHOR = {   // Shadow Realm values of the followed players at SLOW_AT
-    yatzy7521: { wins: 202, logs: 5.66e92, rebirths: 217, acorns: 147150, elo: 759 },
-    limmm: { wins: 93, logs: 4.5e59, rebirths: 132, acorns: 53813, elo: 653 }
-  };
-  // the rival's caught-up value for the player's value v
-  function slowTop(R, v, stat, now, dim){
-    const ph = (RIVAL_PH[stat] || 0) + R.ph;
-    const sw = 1 + 0.045 * Math.sin(2 * Math.PI * now / (13.7 * HOUR) + ph) + 0.02 * Math.sin(2 * Math.PI * now / (4.3 * HOUR) + 2 * ph);
-    const a = dim === 2 && ANCHOR[R.of] ? ANCHOR[R.of][stat] : 0;
-    let base;
-    if (stat === 'logs'){
-      const v0 = a > 0 ? a : 1e6, r0 = a > 0 ? v0 * (1 + 0.03 * R.side) : v0;
-      base = v <= v0 ? r0 * v / v0 : r0 * Math.pow(v / v0, SLOW);
-    } else if (stat === 'elo'){
-      const v0 = a > 0 ? a : 400;
-      base = v0 * (1 + 0.03 * R.side) + SLOW * (v - v0);
-    } else base = a > 0 ? a * (1 + 0.03 * R.side) + SLOW * (v - a) : SLOW * v;
-    return Math.max(0, base * (stat === 'elo' ? 1 + (sw - 1) * 0.3 : sw));
-  }
-  const lerpLog = (a, b, f) => a > 0 && b > 0 ? Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * f) : a + (b - a) * f;
-  // R = rival, v = the followed player's value, vals = everyone else's values on that board (high to low), yi = their index in vals
-  function rivalValue(R, v, stat, now, vals, yi, dim){
-    const k = (now - R.at) / R.ramp; if (!(v > 0) || k < 0) return 0;
-    const climb = 1 - 4 * HOUR / R.ramp, ph = (RIVAL_PH[stat] || 0) + R.ph;
-    const m = R.side * (0.03 + 0.028 * Math.sin(2 * Math.PI * now / (5.3 * HOUR) + ph) + 0.014 * Math.sin(2 * Math.PI * now / (1.9 * HOUR) + 1 + ph));
-    const slow = now >= SLOW_AT, top = slow ? slowTop(R, v, stat, now, dim || 2) : v * (1 + m);
-    vals = vals || []; yi = yi >= 0 ? yi : 0;
-    const start = Math.max(yi + 1, Math.min(R.from - 1, vals.length - 1));   // index he starts just above
-    let out;
-    if (k >= 1 || start <= yi + 1 && !(vals[yi + 1] > 0)) out = k >= 1 ? top : lerpLog(v * 0.03, top, k);
-    else if (k < climb){
-      // rank climb: sit between vals[i] and vals[i-1], i going from `start` up to just under the followed player
-      const q = start - (start - (yi + 1)) * (k / climb), i = Math.ceil(q), f = 1 - (i - q);   // f: 0 = at vals[i], 1 = at vals[i-1]
-      const lo = vals[i] > 0 ? vals[i] : v * 0.01, hi = i - 1 > yi ? vals[i - 1] : v;
-      out = lerpLog(lo, Math.max(lo, hi), 0.15 + 0.7 * f);
-    } else {
-      const lo = vals[yi + 1] > 0 ? vals[yi + 1] : v * 0.5;   // last 4 hours: from just under them up to their level
-      out = lerpLog(lerpLog(lo, v, 0.85), top, (k - climb) / (1 - climb));
-    }
-    if (stat !== 'logs'){   // whole numbers: keep the lead / gap visible once he has caught up
-      out = Math.round(out);
-      if (k >= 1 && !slow) out = m >= 0 ? Math.max(out, v + 1) : Math.min(out, Math.max(0, v - 1));
-    }
-    return out;
-  }
-  LB._rivalValue = (v, stat, now, vals, yi, n, dim) => rivalValue(RIVALS[n || 0], v, stat, now, vals, yi, dim);
-  LB._rivals = RIVALS;
-
   // frozen: Dimension 1 after the season start shows the final standings (stored entries only, no live override)
   function merge(bots, real, stat, dim, frozen){
     const cl = C(), meUid = cl && cl.uid;
@@ -691,13 +622,6 @@
       rows = rows.filter(r => r.uid !== meUid);
       if (mine[stat] > 0) rows.push({ id: 'u_' + meUid, uid: meUid, name: cl.username, value: mine[stat], me: true });
     }
-    if (dim >= 2 && dim === liveDim() && !frozen) RIVALS.forEach(R => {
-      rows = rows.filter(r => !(r.name && r.name.toLowerCase() === R.name.toLowerCase()));
-      const y = rows.find(r => r.name && r.name.toLowerCase() === R.of);
-      const vals = rows.map(r => r.value).sort((a, b) => b - a), yi = y ? vals.indexOf(y.value) : -1;
-      const rv = y ? rivalValue(R, y.value, stat, Date.now(), vals, yi, dim) : 0;
-      if (rv > 0) rows.push({ id: R.id, name: R.name, value: rv });
-    });
     rows.sort((a, b) => b.value - a.value || (a.id < b.id ? -1 : 1));
     const top = rows.slice(0, TOP);
     top.forEach(r => { const v = r.uid && dnMap[r.uid]; if (v) r.display = v.name; else if (!r.uid && BOT_DISPLAY[String(r.name).toLowerCase()]) r.display = BOT_DISPLAY[String(r.name).toLowerCase()]; });
