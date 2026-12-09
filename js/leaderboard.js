@@ -155,8 +155,11 @@
   // (isBot is false: it can be signed up and friended like anyone). Its board row is the bot's; a real solucky entry is hidden.
   const SOLUCKY = 'solucky';
   (function(){ const i = NAMES.names.indexOf('cosmicchurro_'); if (i >= 0){ NAMES.names[i] = SOLUCKY; NAMES.kinds[i] = 'normal'; } })();
+  // the #1 duel wins player: username gg_parker (was parker2008), display name BANTHEWG
+  (function(){ const i = NAMES.names.indexOf('parker2008'); if (i >= 0) NAMES.names[i] = 'gg_parker'; })();
   // display names some board players use ("GG_" + their username); the board shows them with a faint @username
-  const BOT_DISPLAY = {}; ['solucky', 'green_pirate', 'dustyknight6', 'SuperRocket', 'parker2008'].forEach(n => { BOT_DISPLAY[n.toLowerCase()] = 'GG_' + n; });
+  const BOT_DISPLAY = {}; ['solucky', 'green_pirate', 'dustyknight6', 'SuperRocket'].forEach(n => { BOT_DISPLAY[n.toLowerCase()] = 'GG_' + n; });
+  BOT_DISPLAY.gg_parker = 'BANTHEWG';
   function makeNames(){ return NAMES.names; }
 
   /* ---------- bot model ----------
