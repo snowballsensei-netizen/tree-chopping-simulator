@@ -12,7 +12,7 @@
   const TCS = window.TCS, bus = TCS.bus, store = TCS.store;
   const fb = TCS.fb || null;
   const DOMAIN = 'players.treechopping.game';
-  const PUSH_EVERY = 30000;
+  const PUSH_EVERY = 120000;   // Firestore free tier: 20K writes/day for everyone (also flushed when the tab hides / closes)
   const K_SESSION = 'tcs_cloud_session', K_CREDS = 'tcs_cloud_creds';
   const fail = { ok: false, error: 'Wrong username or password' };
   const taken = { ok: false, error: 'Username taken', field: 'user' };

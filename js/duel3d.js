@@ -5,7 +5,7 @@
    API (TCS.duel3d): start({me:{el, stage, cos}, op:{el, stage, cos}}), chop(side, n=1), fall(side), outro(winnerSide), stop(), active
      outro: the winner's camera pushes in, his lumberjack turns to the camera, raises the axe, hops + spins, confetti in his
      stage colours; the loser's view darkens and his lumberjack slumps (head + arms down).
-     side = 'me' | 'op'; cos = 'hat|face|boots[|back]' (ids, empty = none; only bots send a back slot). stop() disposes every geometry/material/texture made here. */
+     side = 'me' | 'op'; cos = 'hat|face|boots[|back]' (ids, empty = none; back = wings). stop() disposes every geometry/material/texture made here. */
 (function(){
   const THREE = window.THREE, TCS = window.TCS, U = TCS.util, SC = TCS.scene;
   const D3 = TCS.duel3d = { active: false };

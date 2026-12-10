@@ -227,7 +227,7 @@ service cloud.firestore {
       function goSec() { return v2() ? 4.5 : 3.0; }
       // anti-cheat: at most 20 chops/s since GO (startAt + goSec), +5 slack
       function cap() { return 20.0 * ((request.time.toMillis() - O().startAt.toMillis()) / 1000.0 - goSec()) + 5.0; }
-      function okLook(s, c) { return s is int && s >= 0 && s < 8 && c is string && c.size() <= 48; }
+      function okLook(s, c) { return s is int && s >= 0 && s < 8 && c is string && c.size() <= 64; }   // 'hat|face|boots|back'
       function okChops(p) {
         return N()[p] is int && N()[p] >= O()[p] && N()[p] <= hp() && (N()[p] == O()[p] || N()[p] <= cap());
       }

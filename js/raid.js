@@ -33,7 +33,7 @@
   const F = () => TCS.fb.F;
   const myName = () => (C() && C().username) || (S().data && S().data.profileName) || 'You';
   const myKey = () => (C() && C().uid) || 'me';
-  const lookStr = () => { const L = TCS.duelView && TCS.duelView.look ? TCS.duelView.look() : { stage: 0, cos: '' }; const eq = (S().data && S().data.equipped) || {}; return L.stage + '|' + L.cos + '|' + (eq.back || ''); };
+  const lookStr = () => { const L = TCS.duelView && TCS.duelView.look ? TCS.duelView.look() : { stage: 0, cos: '' }; return L.stage + '|' + L.cos; };   // cos already has the back slot
   const parseLook = s => { const p = String(s || '0').split('|'); return { stage: (+p[0] | 0) % 8, cos: p.slice(1, 5).join('|') }; };
   function botSkill(name){
     if (RD._test.botSkill != null) return RD._test.botSkill;
@@ -262,6 +262,7 @@
     if (!available() || RD.live || !buildUi()) return;
     try { FR() && FR().close && FR().close(); } catch(e){}
     try { FR() && FR().refreshPresence && FR().refreshPresence(); } catch(e){}
+    clearInterval(RD._presT); RD._presT = setInterval(() => { if (!ui || ui.panel.hidden || RD.live){ clearInterval(RD._presT); return; } try { FR().refreshPresence(); } catch(e){} }, 60000);
     setTimeout(() => { if (ui && !ui.panel.hidden && !RD.live) render(); }, 1500);
     ui.panel.hidden = false; render();
   };
@@ -322,7 +323,7 @@
     if (RD.live !== L || L.done) return;
     const t = fightT(L), now = performance.now(), dt = Math.max(0, Math.min(0.2, (now - (L.tickAt || now)) / 1000)); L.tickAt = now;
     if (t >= 0) L.bots.forEach(b => { const before = b.st.dmg; const c = RC.botStep(b.B, b.st, L.T, t - dt, dt); if (c > 0) swingSide(L, b.m.i, c, b.st.dmg - before > c); });
-    if (L.P.id && t >= 0){ if ((L.mine !== L.sent.d || L.runes !== L.sent.r || L.bots.some(b => b.st.dmg !== b.sent || b.st.runes !== b.sentR)) ? now - L.lastWrite >= 300 : now - L.lastWrite >= 3000) netOut(L); }
+    if (L.P.id && t >= 0){ if ((L.mine !== L.sent.d || L.runes !== L.sent.r || L.bots.some(b => b.st.dmg !== b.sent || b.st.runes !== b.sentR)) ? now - L.lastWrite >= 1000 : now - L.lastWrite >= 6000) netOut(L); }
     if (t >= 0 && left(L) <= 0) return finish(L, true);
     if (t >= CFG.FIGHT) return finish(L, false);
   }

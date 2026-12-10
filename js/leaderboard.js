@@ -472,8 +472,9 @@
     return pushing;
   };
   // while playing: upload at most every 20 s (only when something changed), so the board stays close to live
-  bus.on('save', () => { if (Date.now() - lastPush >= 20000) LB.push(); });
-  setInterval(() => { if (TCS.state && TCS.state.loaded && Date.now() - lastPush >= 20000) LB.push(); }, 5000);
+  const PUSH_MS = 120000;   // Firestore free tier (20K writes/day shared by everyone): the board updates every 2 min while playing
+  bus.on('save', () => { if (Date.now() - lastPush >= PUSH_MS) LB.push(); });
+  setInterval(() => { if (TCS.state && TCS.state.loaded && Date.now() - lastPush >= PUSH_MS) LB.push(); }, 5000);
   bus.on('load', () => setTimeout(() => LB.push(), 0));
   bus.on('adminGrant', () => setTimeout(() => LB.push(true), 0));    // admin gave/took: show it right away
   bus.on('rebirth', () => setTimeout(() => LB.push(true), 0));
@@ -488,8 +489,11 @@
      save holds now (can go down); lifetime stats are never lowered. */
   let lastFill = 0;
   async function adminBackfill(){
-    const cl = C(), d = db(); if (!cl || !cl.admin || !d || Date.now() - lastFill < 2 * 60000) return 0;
-    lastFill = Date.now();
+    const cl = C(), d = db(); if (!cl || !cl.admin || !d) return 0;
+    // up to 2000 reads a run: at most once a day (Firestore free tier: 50K reads/day for the whole game)
+    lastFill = Math.max(lastFill, +(TCS.store.get('tcs_lb_fill') || 0));
+    if (Date.now() - lastFill < 24 * 3600000) return 0;
+    lastFill = Date.now(); TCS.store.set('tcs_lb_fill', String(lastFill));
     const F = fb().F, best = {}, dim = liveDim(), coll = COLL(dim);
     try {
       (await F.getDocs(F.query(F.collectionGroup(d, 'slots'), F.limit(1000)))).forEach(doc => {

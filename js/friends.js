@@ -4,7 +4,7 @@
      friends/{uid}/list/{other} = {uid, username, at}         both sides written by the recipient on accept
      presence/{uid} = {username, lastSeen, wood, acorns}      every 60 s while playing (online dot + balances the duel rules check)
      duels/{id} = {a, b, aName, bName, kind:'logs'|'acorns', amount, status, createdAt, startAt, ta, tb, pa, pb, winner, endAt, paidA, paidB,
-                   aStage, aCos (challenger's look, at create), bStage, bCos (challenged's look, at accept)}   stage 0..7, cos 'hat|face|boots'
+                   aStage, aCos (challenger's look, at create), bStage, bCos (challenged's look, at accept)}   stage 0..7, cos 'hat|face|boots|back'
    Duel: pending (2 min) -> accepted (VS intro + READY-SET-GO, then chop DUEL_HP times) -> done (winner via transaction). Each player writes only
    its own pa/ta (<= 4/s + 3 s heartbeat). Payout once per player: S.data.duelsPaid ids + paidA/paidB on the doc.
    UI: friends button next to the outfit buttons + F, one compact panel, incoming duel cards, duel overlay, winner outro.
@@ -33,7 +33,7 @@
     // my look for the opponent's vignette: stage (speciesIndex % 8) + equipped cosmetic ids 'hat|face|boots'
     DV.look = function(){
       const d = (TCS.state && TCS.state.data) || {}, eq = d.equipped || {}, v = d.speciesIndex != null ? d.speciesIndex : (d.species || 0);
-      return { stage: ((Math.floor(v) || 0) % 8 + 8) % 8, cos: ['hat', 'face', 'boots'].map(k => String(eq[k] || '').slice(0, 15)).join('|') };
+      return { stage: ((Math.floor(v) || 0) % 8 + 8) % 8, cos: ['hat', 'face', 'boots', 'back'].map(k => String(eq[k] || '').slice(0, 15)).join('|') };   // back = wings (Champion Wings...)
     };
     // overlay: wager (small), two 3D vignettes (js/duel3d.js draws them into .dv-view with the main renderer), each with
     // its name + HP bar, a short VS intro, READY / SET / GO!, then the winner outro (WINNER banner + wager line)
@@ -161,7 +161,7 @@
   let db; try { db = F.getFirestore(fb.app); } catch(e){ return; }
 
   const HP = D.DUEL_HP || 100, CPS = D.DUEL_MAX_CPS || 20, CD = (D.DUEL_COUNTDOWN || 3) * 1000;
-    const EXPIRE = (D.DUEL_EXPIRE || 120) * 1000, FORFEIT = (D.DUEL_FORFEIT || 15) * 1000, ONLINE_MS = 150000;
+    const EXPIRE = (D.DUEL_EXPIRE || 120) * 1000, FORFEIT = (D.DUEL_FORFEIT || 15) * 1000, ONLINE_MS = 330000;   // presence is written every 2 min
   const S = () => TCS.state;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
   const ms = t => t && t.toMillis ? t.toMillis() : 0;
@@ -210,7 +210,9 @@
     L(F.query(F.collection(db, 'duels'), F.where('a', '==', me)), onDuels);
     L(F.query(F.collection(db, 'duels'), F.where('b', '==', me)), onDuels);
     writePresence();
-    presTimer = setInterval(() => { writePresence(); refreshPresence(); sweep(); }, 60000);
+    // Firestore free tier: presence written every 2 min; friends' presence read only while the friends list or raid menu is open
+    let pt = 0;
+    presTimer = setInterval(() => { if (++pt % 2 === 0) writePresence(); if (ui && !ui.panel.hidden) refreshPresence(); sweep(); }, 60000);
     loadBots(); botTimer = setInterval(botTick, 3000); settleBotDuel();
     render();
   }
@@ -238,12 +240,14 @@
     try { const s = await F.getDoc(F.doc(db, 'presence', uid)); return s.exists() ? s.data() : null; } catch(e){ return null; }
   }
   FR.refreshPresence = () => refreshPresence();
+  const presAt = {};
   function refreshPresence(){
-    Object.keys(FR.friends).filter(uid => !isBotUid(uid)).forEach(uid => presenceOf(uid).then(p => {
+    const now = Date.now();
+    Object.keys(FR.friends).filter(uid => !isBotUid(uid) && !(now - (presAt[uid] || 0) < 45000)).forEach(uid => { presAt[uid] = now; presenceOf(uid).then(p => {
       const f = FR.friends[uid]; if (!f) return;
       const on = !!p && Date.now() - ms(p.lastSeen) < ONLINE_MS;
       if (f.online !== on){ f.online = on; render(); }
-    }));
+    }); });
   }
 
   /* ---------- friends ---------- */
@@ -507,7 +511,9 @@
   // a duel still running STALE ms after it started (a player's tab froze, an old-format doc...) is called off: nobody pays,
   // both players are free again (firestore.rules lets either player cancel it after 3 min)
   const STALE = 180000;
-  const stale = d => ms(d.startAt) > 0 && Date.now() - ms(d.startAt) > STALE;
+  const dropped = {};   // duels called off on this device (the server couldn't be reached): never re-entered
+  const stale = d => dropped[d.id] || (ms(d.startAt) > 0 && Date.now() - ms(d.startAt) > STALE);
+  function dropBroken(L){ dropped[L.id] = true; endLive(true); toast('Lost connection - duel called off'); render(); }
   function dropStale(d){
     if (FR.live && FR.live.id === d.id){ endLive(true); toast('Duel called off - no logs lost'); }
     if (d._dropping) return; d._dropping = true;
@@ -581,14 +587,16 @@
     if (!L.bot && stale(L.d)) return dropStale(L.d);
     const now = performance.now();
     if (now >= L.goAt){
-      if (L.mine !== L.sent ? now - L.lastWrite >= 250 : now - L.lastWrite >= 3000) writeProgress();
+      if (L.mine !== L.sent ? now - L.lastWrite >= 600 : now - L.lastWrite >= 5000) writeProgress();
+      // the server hasn't taken a single write for 20 s (no connection, or the game's daily database quota ran out): call it off here
+      if (now - L.goAt > 20000 && now - Math.max(L.okAt || 0, L.goAt) > 20000) return dropBroken(L);
       if (now - L.oppSeen > FORFEIT && now - L.goAt > FORFEIT && now - L.lastForfeit > 2000){ L.lastForfeit = now; finish(); }
     }
     DV.draw();
   }
   function writeProgress(){
     const L = FR.live; L.lastWrite = performance.now(); const n = L.mine;
-    F.updateDoc(dref(L.id), { [L.p]: n, [L.t]: F.serverTimestamp() }).then(() => { if (FR.live === L && L.sent < n) L.sent = n; }, () => {});
+    F.updateDoc(dref(L.id), { [L.p]: n, [L.t]: F.serverTimestamp() }).then(() => { L.okAt = performance.now(); if (FR.live === L && L.sent < n) L.sent = n; }, () => {});
   }
   // the first finisher (or a forfeit claim) wins: one transaction, so exactly one winner is recorded
   function finish(){

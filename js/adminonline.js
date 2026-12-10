@@ -1,9 +1,9 @@
 /* adminonline.js — admin only (Shiv): "ONLINE NOW" list in the Settings > Admin box.
-   Real players whose game wrote presence/{uid} (js/friends.js, every 60 s while a save is loaded) in the last ONLINE_MS.
+   Real players whose game wrote presence/{uid} (js/friends.js, every 2 min while a save is loaded) in the last ONLINE_MS.
    Refreshes every 15 s while the admin box is on screen. Cloud mode only. API: TCS.adminOnline.refresh() -> Promise<rows> */
 (function(){
   const TCS = window.TCS, bus = TCS.bus, U = TCS.util;
-  const ONLINE_MS = 150000, EVERY = 15000;
+  const ONLINE_MS = 330000, EVERY = 60000;   // presence is written every 2 min; one read per player shown, so refresh once a minute
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let box = null, busy = false, last = 0;
 
@@ -35,7 +35,7 @@
       return rows;
     } catch(e){
       console.warn('admin online', e && e.code);
-      b.querySelector('.ao-list').innerHTML = '<div class="ao-empty">Could not load (' + esc(e && e.code || 'error') + ')</div>';
+      b.querySelector('.ao-list').innerHTML = '<div class="ao-empty">' + (e && e.code === 'resource-exhausted' ? 'Database daily free limit reached - online status is back after the reset (midnight Pacific)' : 'Could not load (' + esc(e && e.code || 'error') + ')') + '</div>';
       return [];
     } finally { busy = false; }
   }
