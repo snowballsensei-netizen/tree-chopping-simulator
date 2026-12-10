@@ -260,7 +260,9 @@ service cloud.firestore {
       function cancel() {
         return N().status == 'cancelled' && changed().hasOnly(['status'])
           && ((O().status == 'pending' && request.auth.uid == O().a)
-            || (O().status == 'accepted' && request.time < O().startAt + duration.value(v2() ? 4500 : 3000, 'ms')));
+            || (O().status == 'accepted' && request.time < O().startAt + duration.value(v2() ? 4500 : 3000, 'ms'))
+            // a stuck duel (still running 3 min after it started): either player calls it off, nobody pays
+            || (O().status == 'accepted' && request.time > O().startAt + duration.value(180, 's')));
       }
 
       allow read: if signedIn() && (resource.data.a == request.auth.uid || resource.data.b == request.auth.uid);

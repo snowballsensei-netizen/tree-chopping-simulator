@@ -237,6 +237,7 @@
   async function presenceOf(uid){
     try { const s = await F.getDoc(F.doc(db, 'presence', uid)); return s.exists() ? s.data() : null; } catch(e){ return null; }
   }
+  FR.refreshPresence = () => refreshPresence();
   function refreshPresence(){
     Object.keys(FR.friends).filter(uid => !isBotUid(uid)).forEach(uid => presenceOf(uid).then(p => {
       const f = FR.friends[uid]; if (!f) return;
@@ -447,7 +448,7 @@
   }
 
   /* ---------- duels: send / answer ---------- */
-  const busy = () => Object.values(FR.duels).some(d => d.status === 'accepted' && !d.winner) || !!FR.live;
+  const busy = () => Object.values(FR.duels).some(d => d.status === 'accepted' && !d.winner && !stale(d)) || !!FR.live;
   FR.challenge = async function(uid, kind, amount){
     const f = FR.friends[uid];
     if (!FR.active || !f) return err('Not a friend');
@@ -493,6 +494,7 @@
       if (FR.live && FR.live.id === d.id){ endLive(true); toast('Duel cancelled'); }
       F.deleteDoc(dref(d.id)).catch(() => {});
     } else if (d.status === 'accepted'){
+      if (stale(d)) return dropStale(d);
       if (!FR.live) enterLive(d);
       else if (FR.live.id === d.id) liveSnap(d);
     } else if (d.status === 'done'){
@@ -502,6 +504,15 @@
     renderCards(); render();
   }
   function sweep(){ Object.values(FR.duels).forEach(process); }
+  // a duel still running STALE ms after it started (a player's tab froze, an old-format doc...) is called off: nobody pays,
+  // both players are free again (firestore.rules lets either player cancel it after 3 min)
+  const STALE = 180000;
+  const stale = d => ms(d.startAt) > 0 && Date.now() - ms(d.startAt) > STALE;
+  function dropStale(d){
+    if (FR.live && FR.live.id === d.id){ endLive(true); toast('Duel called off - no logs lost'); }
+    if (d._dropping) return; d._dropping = true;
+    F.updateDoc(dref(d.id), { status: 'cancelled' }).catch(e => { d._dropping = false; console.warn('stale duel', e && e.code); });
+  }
 
   /* ---------- payout (exactly once per player) ---------- */
   const paying = {};
@@ -567,6 +578,7 @@
   }
   function liveTick(){
     const L = FR.live; if (!L || L.done) return;
+    if (!L.bot && stale(L.d)) return dropStale(L.d);
     const now = performance.now();
     if (now >= L.goAt){
       if (L.mine !== L.sent ? now - L.lastWrite >= 250 : now - L.lastWrite >= 3000) writeProgress();

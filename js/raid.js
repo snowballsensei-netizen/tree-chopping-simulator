@@ -48,7 +48,7 @@
   }
   // friends I can invite: online real friends + online bot friends (+ test bots)
   function candidates(){
-    const fr = FR(), list = fr && fr.active ? Object.values(fr.friends).filter(f => f.online && (!f.bot || TEST)) : [];
+    const fr = FR(), list = fr && fr.active ? Object.values(fr.friends).filter(f => f.online) : [];
     return (TEST ? testBots() : []).concat(list);
   }
   function newParty(){
@@ -65,7 +65,8 @@
       const k = 'b' + [0, 1, 2].find(i => !P.members.some(m => m.key === 'b' + i));
       const m = { key: k, uid, name: f.username, bot: RC.botModel(hashStr(f.username), botSkill(f.username)), look: botLook(f.username), joined: false };
       P.members.push(m);
-      const yes = f.test || Math.random() < 0.85, wait = f.test ? 400 : 1500 + Math.random() * 2500;
+      const yes = f.test || (TEST && Math.random() < 0.85),   // live game: raids are real friends only (bot friends are always busy)
+        wait = f.test ? 400 : 1500 + Math.random() * 2500;
       setTimeout(() => { if (RD.party !== P || P.status !== 'lobby') return;
         if (yes){ m.joined = true; sfx('toast'); syncBots(P); } else { P.members = P.members.filter(x => x !== m); toast('<b>' + esc(f.username) + '</b> is busy'); }
         render(); }, wait);
@@ -260,6 +261,8 @@
   RD.open = function(){
     if (!available() || RD.live || !buildUi()) return;
     try { FR() && FR().close && FR().close(); } catch(e){}
+    try { FR() && FR().refreshPresence && FR().refreshPresence(); } catch(e){}
+    setTimeout(() => { if (ui && !ui.panel.hidden && !RD.live) render(); }, 1500);
     ui.panel.hidden = false; render();
   };
   RD.close = function(){ if (ui) ui.panel.hidden = true; };
