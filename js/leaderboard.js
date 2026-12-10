@@ -334,6 +334,14 @@
     return out;
   }
   const nowTick = () => Math.floor(Date.now() / TICK_MS);
+  // Season 2: about half of the Shadow Realm's final top 50 (any board) carry on into the Sky Isles: they play there from day one
+  // at their Shadow Realm pace (a little faster), so familiar names show up on the Sky boards
+  (function carryOver(){
+    const fin = at(season2Tick(), 2), seen = {};
+    STATS.forEach(st => (fin[st] || []).forEach(r => { seen[r.name] = 1; }));
+    KBOTS.forEach((k, i) => { if (!seen[k.name] || h01(k.i, 6262) >= 0.55) return; const s = SBOTS[i];
+      Object.assign(k, { join: 0, hpd: s.hpd * (1 + 0.25 * h01(k.i, 6363)), skill: s.skill, life: s.life, floor: s.floor, carried: true }); });
+  })();
   // one board player's stats at a tick (same clock as at()); null if they haven't played yet
   function statsOfBot(name, dim, tick){
     dim = dim === 3 ? 3 : dim === 2 ? 2 : 1; tick = tick == null ? nowTick() : tick;
