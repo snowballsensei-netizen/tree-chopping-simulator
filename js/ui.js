@@ -651,7 +651,7 @@
     p.innerHTML = '';
     const auto = el('button', 'btn auto-btn' + (d.autoselect ? ' on' : ''), 'AUTOSELECT: ' + (d.autoselect ? 'ON' : 'OFF'), p);
     auto.addEventListener('click', () => { d.autoselect = !d.autoselect; buildOutfit(); });
-    const items = [{ id: null, name: 'None', color: null }].concat(D.COSMETICS[slot].filter(c => !c.special || d.cosmetics[c.id] || (c.season === 2 ? s.season2Open && s.season2Open() : s.seasonOpen && s.seasonOpen())));
+    const items = [{ id: null, name: 'None', color: null }].concat(D.COSMETICS[slot].filter(c => !c.special || c.special === 'raid' || d.cosmetics[c.id] || (c.season === 2 ? s.season2Open && s.season2Open() : s.seasonOpen && s.seasonOpen())));
     items.forEach(c => {
       const have = c.id === null || d.cosmetics[c.id];
       const eq = (d.equipped[slot] || null) === c.id;

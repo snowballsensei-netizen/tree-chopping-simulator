@@ -168,6 +168,50 @@ service cloud.firestore {
     // pa/pb = chops (only that player writes it, with ta/tb = request.time), winner set once in a transaction,
     // paidA/paidB = that player's client applied the payout. Keep 250 / 20 / 4.5 / 120 / 15 in sync with js/data.js DUEL_*.
     // aStage/aCos (challenger, at create) and bStage/bCos (challenged, at accept) = stage 0..7 + equipped cosmetics 'hat|face|boots' (looks only).
+    // boss raids (js/raid.js): the host invites up to 3 friends (+ bot teammates he simulates, keys b0..b2); members write only their
+    // own dmg / runes / seen (the host also his bots'). Damage cap: 120/s (chops, Heavy Chop, Frenzy) since GO (startAt + 5 s), boss HP <= 5200.
+    match /raids/{id} {
+      function O() { return resource.data; }
+      function N() { return request.resource.data; }
+      function ch() { return N().diff(O()).affectedKeys(); }
+      function me() { return request.auth.uid; }
+      function isHost() { return signedIn() && O().host == me(); }
+      function isMember() { return signedIn() && me() in O().members; }
+      function keys() { return isHost() ? O().botKeys.concat([me()]) : [me()]; }
+      function own(m) { return N()[m] is map && N()[m].diff(O()[m]).affectedKeys().hasOnly(keys()); }
+      function cap() { return 120.0 * ((request.time.toMillis() - O().startAt.toMillis()) / 1000.0 - 5.0) + 40.0; }
+      function okDmg(k) { return !(k in N().dmg) || (N().dmg[k] is int && N().dmg[k] >= 0 && N().dmg[k] <= 9000 && N().dmg[k] <= cap()); }
+      function okRunes(k) { return !(k in N().runes) || (N().runes[k] is int && N().runes[k] >= 0 && N().runes[k] <= 3); }
+      function lobby() { return O().status == 'lobby' && request.time < O().createdAt + duration.value(10, 'm'); }
+      allow read: if signedIn() && (me() in resource.data.members || me() in resource.data.invited);
+      allow create: if signedIn() && N().host == me() && N().status == 'lobby' && N().members == [me()] && N().createdAt == request.time
+        && N().invited is list && N().invited.size() <= 3 && N().botKeys is list && N().botKeys.size() <= 3 && N().bots is list && N().bots.size() <= 3
+        && N().dmg == {} && N().runes == {} && N().seen == {} && N().hostName is string && N().hostName.size() <= 24
+        && N().keys().hasOnly(['host', 'hostName', 'status', 'createdAt', 'invited', 'members', 'names', 'looks', 'bots', 'botKeys', 'dmg', 'runes', 'seen']);
+      allow update: if
+        // host edits the lobby: invites, bot teammates (party of 4 at most)
+        (isHost() && lobby() && N().status == 'lobby' && ch().hasOnly(['invited', 'bots', 'botKeys'])
+          && N().invited.size() <= 3 && N().botKeys.size() <= 3 && N().bots.size() == N().botKeys.size() && N().members.size() + N().botKeys.size() <= 4)
+        // an invited friend joins (adds himself + his name / look)
+        || (signedIn() && me() in O().invited && !(me() in O().members) && lobby() && ch().hasOnly(['members', 'names', 'looks'])
+          && N().members == O().members.concat([me()]) && N().members.size() + O().botKeys.size() <= 4
+          && N().names.diff(O().names).affectedKeys().hasOnly([me()]) && N().looks.diff(O().looks).affectedKeys().hasOnly([me()])
+          && N().names[me()] is string && N().names[me()].size() <= 24 && N().looks[me()] is string && N().looks[me()].size() <= 64)
+        // an invited friend declines / a member leaves the lobby
+        || (signedIn() && me() in O().invited && O().status == 'lobby' && ch().hasOnly(['invited']) && N().invited == O().invited.removeAll([me()]))
+        || (isMember() && !isHost() && O().status == 'lobby' && ch().hasOnly(['members']) && N().members == O().members.removeAll([me()]))
+        // host starts (2+ in the party) or cancels
+        || (isHost() && lobby() && N().status == 'live' && ch().hasOnly(['status', 'startAt', 'seed']) && N().startAt == request.time && N().seed is int
+          && O().members.size() + O().botKeys.size() >= 2)
+        || (isHost() && O().status == 'lobby' && N().status == 'cancelled' && ch().hasOnly(['status']))
+        // fight progress
+        || (isMember() && O().status == 'live' && N().status == 'live' && ch().hasOnly(['dmg', 'runes', 'seen']) && own('dmg') && own('runes') && own('seen')
+          && okDmg(me()) && okDmg('b0') && okDmg('b1') && okDmg('b2') && okRunes(me()) && okRunes('b0') && okRunes('b1') && okRunes('b2'))
+        // the end (any member: boss down or time up)
+        || (isMember() && O().status == 'live' && N().status == 'done' && ch().hasOnly(['status', 'result', 'endAt']) && N().endAt == request.time
+          && N().result in ['win', 'lose']);
+      allow delete: if false;
+    }
     match /duels/{id} {
       function O() { return resource.data; }
       function N() { return request.resource.data; }

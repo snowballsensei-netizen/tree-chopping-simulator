@@ -153,7 +153,8 @@
       { id: 'propeller',name: 'Propeller Cap', color: 0x3a8cff },
       { id: 'crown',    name: 'Crown',         color: 0xffd23a },
       { id: 'founder',  name: "Founder's Crown", color: 0x8a5cff, special: 'founder', season: 1 },
-      { id: 'skyhalo',  name: "Sky Founder's Halo", color: 0xffd23f, special: 'founder', season: 2 }
+      { id: 'skyhalo',  name: "Sky Founder's Halo", color: 0xffd23f, special: 'founder', season: 2 },
+      { id: 'antlers',  name: 'Rootwarden Antlers', color: 0x6b4a2b, special: 'raid' }
     ],
     face: [
       { id: 'beard',    name: 'Full Beard',    color: 0x7a3f1d },
@@ -171,7 +172,8 @@
     // back slot: only shown to players who own something for it
     back: [
       { id: 'shadowwings', name: 'Shadow Champion Wings', color: 0x9b5cff, special: 'champion', season: 1 },
-      { id: 'skywings', name: 'Sky Champion Wings', color: 0xfff6dc, special: 'champion', season: 2 }
+      { id: 'skywings', name: 'Sky Champion Wings', color: 0xfff6dc, special: 'champion', season: 2 },
+      { id: 'barkwings', name: 'Elder Leafwings', color: 0x5a3a22, special: 'raid' }
     ]
   };
 
@@ -221,7 +223,7 @@
     c.slot = slot;
     const a = ACH.find(x => x.cosmetic === c.id);
     c.unlock = a ? a.id : null;
-    c.unlockText = a ? a.desc : !c.special ? '' : c.season === 2
+    c.unlockText = a ? a.desc : !c.special ? '' : c.special === 'raid' ? (c.slot === 'back' ? 'Raid: rare drop from the Elder Rootwarden' : 'Raid: defeat the Elder Rootwarden') : c.season === 2
       ? (c.special === 'founder' ? 'Season 2: on a Shadow Realm leaderboard' : 'Season 2: top 3 on a Shadow Realm leaderboard')
       : (c.special === 'founder' ? 'Season 1: on a Dimension 1 leaderboard' : 'Season 1: top 3 on a Dimension 1 leaderboard');
   }));
@@ -279,7 +281,7 @@
   TCS.data = {
     SEASON_AT, SEASON_REAL, SHADOW_LEAVES, SHADOW_UPGRADES, SHADOW_STAGES,
     SEASON2_AT, SEASON2_REAL, SKY_LEAVES, SKY_UPGRADES, SKY_STAGES, SKY_PETS, DIMS, dimSpecies,
-    SPECIAL_COSMETICS: ['founder', 'shadowwings', 'skyhalo', 'skywings'],
+    SPECIAL_COSMETICS: ['founder', 'shadowwings', 'skyhalo', 'skywings', 'antlers', 'barkwings'],
     UPGRADES, TECH, SPECIES, SPECIES_TIER_MULT, STAGES, ECON, PERKS, PETS, SHADOW_PETS, EGG_COST: 12, PET_MAX: 5, COSMETICS, ACHIEVEMENTS: ACH,
     upgradeById: Object.fromEntries(UPGRADES.map(u => [u.id, u])),
     techById: Object.fromEntries(TECH.map(t => [t.id, t])),

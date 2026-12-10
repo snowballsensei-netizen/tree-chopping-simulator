@@ -468,6 +468,40 @@
         break;
       }
       /* ---- back (origin: middle of the back, +z = behind the lumberjack is -z) ---- */
+      case 'antlers': {   // raid: the Elder Rootwarden's antlers - short forked bark antlers with moss tufts, a glowing amber band
+        const BARK = 0x6b4a2b, DARK = 0x4a3220, MOSS = 0x6fae3a, AMBER = { emissive: 0xff9a1a, emissiveIntensity: 0.9 };
+        P('torus', [0.44, 0.075], DARK, { pos: [0, -0.1, 0], rot: [Math.PI / 2, 0, 0] });
+        for (let i = 0; i < 5; i++){ const a = (i - 2) * 0.42; P('sphere', [0.065, 8, 6], 0xffb84a, Object.assign({ pos: [Math.sin(a) * 0.45, -0.1, Math.cos(a) * 0.45], outline: false }, AMBER)); }
+        [-1, 1].forEach(sd => {
+          const h = M.group(g, [sd * 0.3, -0.04, -0.04]); h.rotation.z = -sd * 0.5;
+          M.part('capsule', [0.1, 0.34], BARK, { parent: h, pos: [0, 0.2, 0], outline: 0.07 });
+          const t1 = M.group(h, [0, 0.38, 0]); t1.rotation.z = -sd * 0.6;
+          M.part('capsule', [0.085, 0.28], BARK, { parent: t1, pos: [0, 0.16, 0], outline: 0.07 });
+          M.part('sphere', [0.13, 10, 8], MOSS, { parent: t1, pos: [0, 0.34, 0], scale: [1, 0.75, 1], outline: 0.06 });
+          const t2 = M.group(h, [0, 0.3, 0]); t2.rotation.z = sd * 0.7;
+          M.part('capsule', [0.075, 0.2], DARK, { parent: t2, pos: [0, 0.12, 0], outline: 0.07 });
+          M.part('sphere', [0.1, 8, 6], 0x8fd44a, { parent: t2, pos: [0, 0.25, 0], scale: [1, 0.75, 1], outline: 0.05 });
+        });
+        break;
+      }
+      case 'barkwings': {   // raid rare drop: big leaf wings on bark branches, glowing amber leaf veins, flapping slowly
+        const ARM = 0x4a3220, COLS = [0x3f8a2a, 0x4e9e30, 0x5db236, 0x6fc23c, 0x86d24a, 0xa6e05a];
+        [-1, 1].forEach(sd => {
+          const w = M.group(g, [sd * 0.14, 0, 0]); w.userData.fxFlap = sd * 0.6;
+          M.part('capsule', [0.085, 0.62], ARM, { parent: w, pos: [sd * 0.34, 0.3, 0], rot: [0, 0, -sd * 0.95], outline: 0.06 });
+          M.part('capsule', [0.075, 0.62], ARM, { parent: w, pos: [sd * 0.92, 0.74, 0], rot: [0, 0, -sd * 0.4], outline: 0.06 });
+          M.part('sphere', [0.13, 12, 10], 0xffb84a, { parent: w, pos: [sd * 1.2, 1.0, 0], emissive: 0xff8a10, emissiveIntensity: 0.8, outline: 0.08 });
+          for (let k = 0; k < 6; k++){
+            const t = k / 5, len = 0.5 + t * 0.85, c = COLS[k];
+            const f = M.group(w, [sd * (0.2 + t * 0.98), 0.12 + t * 0.82, -0.02 - k * 0.012]);
+            f.rotation.z = sd * (0.12 + t * 0.42);
+            M.part('sphere', [len * 0.5, 12, 8], c, { parent: f, pos: [0, -len / 2 - 0.05, 0], scale: [0.36, 1, 0.12], outline: 0.05 });
+            M.part('box', [0.03, len * 0.85, 0.05, 0.01], 0xffc060, { parent: f, pos: [0, -len / 2 - 0.05, 0.035], emissive: 0xff9a10, emissiveIntensity: 0.9, outline: false });
+          }
+        });
+        g.position.set(0, 0.92, -0.42); g.rotation.x = -0.18;
+        break;
+      }
       case 'shadowwings': {   // Season 1 top 3: big feathered wings, deep violet to glowing cyan tips, flapping and shedding violet sparks
         const ARM = 0x2b1a55, COLS = [0x4a22c0, 0x6a3cf0, 0x8a50ff, 0x7a7cff, 0x5fc8ff, 0x9ff3ff];
         [-1, 1].forEach(sd => {
