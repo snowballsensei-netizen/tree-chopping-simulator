@@ -223,7 +223,7 @@
     c.slot = slot;
     const a = ACH.find(x => x.cosmetic === c.id);
     c.unlock = a ? a.id : null;
-    c.unlockText = a ? a.desc : !c.special ? '' : c.special === 'raid' ? (c.slot === 'back' ? 'Raid: rare drop from the Elder Rootwarden' : 'Raid: defeat the Elder Rootwarden') : c.season === 2
+    c.unlockText = a ? a.desc : !c.special ? '' : c.special === 'raid' ? (c.slot === 'back' ? 'Raid: 10% drop from the Elder Rootwarden' : 'Raid: 25% drop from the Elder Rootwarden') : c.season === 2
       ? (c.special === 'founder' ? 'Season 2: on a Shadow Realm leaderboard' : 'Season 2: top 3 on a Shadow Realm leaderboard')
       : (c.special === 'founder' ? 'Season 1: on a Dimension 1 leaderboard' : 'Season 1: top 3 on a Dimension 1 leaderboard');
   }));

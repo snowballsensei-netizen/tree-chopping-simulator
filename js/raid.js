@@ -7,8 +7,9 @@
    Bot-only parties never touch Firestore. Test flag ?raidbots (localhost, ?local or ?emu): three always-online test bots in the lobby.
    Fight: one full-screen 3D scene drawn by the main renderer (TCS.scene.setRenderOverride): the boss tree with a face and branch arms,
    the party's lumberjacks around it. HTML overlay: boss HP, timer, party damage, click targets (knot, my rune), big text, crit numbers.
-   Reward (win, saved in d.raid = {wins, clears, day, dayWins, paid: [ids], pity}): 3 h of logs (+50% for the top damage) + 150 acorns while
-   dayWins < DAILY_PAID; Rootwarden Antlers on the first clear; Elder Leafwings 20% per clear (sure by the 5th). A loss pays nothing.
+   Reward (every member of a winning party, every win; saved in d.raid = {wins, clears, day, dayWins, paid: [ids]}): 3 h of logs
+   (+50% for the top damage) + 150 acorns; Rootwarden Antlers ANTLER_CHANCE and Elder Leafwings WINGS_CHANCE per win until owned.
+   Only a win is written to the raid doc, and a win seen late (another member killed the boss) still pays: a loss pays nothing.
    API (TCS.raid): open(), close(), toggle(), invite(uid), start(), leave(), live, party, _test {botSkill, fast} */
 (function(){
   const TCS = window.TCS, THREE = window.THREE, bus = TCS.bus, D = TCS.data, U = TCS.util, M = TCS.model, RC = TCS.raidCore;
@@ -19,7 +20,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
   const sfx = (n, o) => { try { TCS.audio.play(n, o); } catch(e){} };
   const COLORS = ['#ffd23f', '#5ec2ff', '#ff7a9c', '#8be05a'];
-  const DAILY_PAID = 3, LOBBY_MS = 5 * 60000, BOSS = 'ELDER ROOTWARDEN';
+  const ANTLER_CHANCE = 0.25, WINGS_CHANCE = 0.10, GRACE = 4, LOBBY_MS = 5 * 60000, BOSS = 'ELDER ROOTWARDEN';
   const TEST = typeof location !== 'undefined' && /[?&]raidbots\b/.test(location.search) &&
     (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || /[?&](local|emu)\b/.test(location.search));
   const TEST_BOTS = 3;
@@ -325,7 +326,7 @@
     if (t >= 0) L.bots.forEach(b => { const before = b.st.dmg; const c = RC.botStep(b.B, b.st, L.T, t - dt, dt); if (c > 0) swingSide(L, b.m.i, c, b.st.dmg - before > c); });
     if (L.P.id && t >= 0){ if ((L.mine !== L.sent.d || L.runes !== L.sent.r || L.bots.some(b => b.st.dmg !== b.sent || b.st.runes !== b.sentR)) ? now - L.lastWrite >= 1000 : now - L.lastWrite >= 6000) netOut(L); }
     if (t >= 0 && left(L) <= 0) return finish(L, true);
-    if (t >= CFG.FIGHT) return finish(L, false);
+    if (t >= CFG.FIGHT + (L.P.id ? GRACE : 0)) return finish(L, false);
   }
   function netOut(L){
     L.lastWrite = performance.now();
@@ -343,7 +344,7 @@
       if (add > 0) swingSide(L, m.i, Math.max(1, Math.round(add / 1.8)), false);
       o.dmg = Math.max(o.dmg, nd); o.runes = rn[m.key] | 0;
     });
-    if (d.status === 'done' && !L.done) finish(L, d.result === 'win');
+    if (d.status === 'done' && d.result === 'win'){ if (!L.done) finish(L, true); else if (!L.result) lateWin(L); }
   }
 
   /* ---------- input ---------- */
@@ -690,14 +691,27 @@
     clearInterval(L.timer);
     if (L.P.id){
       netOut(L);
+      if (won){   // a loss isn't written: a teammate whose game saw the boss die can still record the win for everyone
       const ref = F().doc(db, 'raids', L.P.id);
       F().runTransaction(db, async tx => { const s = await tx.get(ref); if (!s.exists() || s.data().status !== 'live') return; tx.update(ref, { status: 'done', result: won ? 'win' : 'lose', endAt: F().serverTimestamp() }); })
         .catch(e => console.warn('raid finish', e && e.code));
+      }
     }
     if (L.g){ if (won){ L.g.fallT = 0; confetti(L.g, 40); setTimeout(() => { if (L.g) confetti(L.g, 30); }, 500); sfx('timber'); } else L.g.roarT = 0; L.g.knot.visible = false; L.g.ringMat.opacity = 0; L.g.fillMat.opacity = 0; }
     try { TCS.audio.duelSting(won); } catch(e){}
     const rw = won ? payout(L) : null;
     setTimeout(() => outro(L, won, rw), won ? 1500 : 900);
+  }
+  // my game called it lost, but a teammate's game saw the boss go down: it's a win for the whole party
+  function lateWin(L){
+    if (RD.live !== L || L.result) return;
+    L.result = true;
+    if (L.g){ L.g.roarT = -1; L.g.pivot.scale.setScalar(1); L.g.fallT = 0; confetti(L.g, 40); sfx('timber'); }
+    try { TCS.audio.duelSting(true); } catch(e){}
+    const rw = payout(L);
+    if (L.ov){ const o = L.ov.querySelector('.rd-outro'); if (o) o.remove(); }
+    clearTimeout(L.endT);
+    if (L.outro) outro(L, true, rw); else setTimeout(() => outro(L, true, rw), 1500);
   }
   function rec(){
     const d = S().data; let r = d.raid;
@@ -716,15 +730,13 @@
     const dmg = L.P.members.map(m => m.me ? L.mine : m.bot ? (L.bots.find(b => b.m === m) || { st: { dmg: 0 } }).st.dmg : (L.others[m.key] || {}).dmg || 0);
     const mvp = L.mine >= Math.max.apply(null, dmg) && L.mine > 0;
     const out = { logs: 0, acorns: 0, mvp, items: [] };
-    if (r.dayWins < DAILY_PAID){
-      r.dayWins++;
-      const mins = n => (TCS.daily && TCS.daily.minutesOfLogs) ? TCS.daily.minutesOfLogs(n) : Math.ceil(Math.max(s.perSecond() * 60 * n, s.perClick() * 30));
-      out.logs = Math.floor(mins(180) * (mvp ? 1.5 : 1)); out.acorns = 150;
-      if (out.logs > 0) s.addWood(out.logs);
-      d.acorns = (d.acorns || 0) + out.acorns; d.acornsEarned = (d.acornsEarned || 0) + out.acorns;
-    }
-    if (!d.cosmetics.antlers){ d.cosmetics.antlers = true; out.items.push('antlers'); }
-    else if (!d.cosmetics.barkwings){ r.pity++; if (r.pity >= 5 || Math.random() < 0.2){ d.cosmetics.barkwings = true; out.items.push('barkwings'); } }
+    r.dayWins++;
+    const mins = n => (TCS.daily && TCS.daily.minutesOfLogs) ? TCS.daily.minutesOfLogs(n) : Math.ceil(Math.max(s.perSecond() * 60 * n, s.perClick() * 30));
+    out.logs = Math.floor(mins(180) * (mvp ? 1.5 : 1)); out.acorns = 150;
+    if (out.logs > 0) s.addWood(out.logs);
+    d.acorns = (d.acorns || 0) + out.acorns; d.acornsEarned = (d.acornsEarned || 0) + out.acorns;
+    if (!d.cosmetics.antlers && Math.random() < ANTLER_CHANCE){ d.cosmetics.antlers = true; out.items.push('antlers'); }
+    if (!d.cosmetics.barkwings && Math.random() < WINGS_CHANCE){ d.cosmetics.barkwings = true; out.items.push('barkwings'); }
     s.save();
     bus.emit('raidResult', { won: true, mvp, items: out.items });
     if (out.items.length) bus.emit('cosmeticsChanged', {});

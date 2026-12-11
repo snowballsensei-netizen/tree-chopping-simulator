@@ -8,7 +8,7 @@
     ['🌳', 'Boss Raids', 'Team up with 1-3 friends against the Elder Rootwarden - press R or tap the boss button'],
     ['💥', 'Raid abilities', 'Heavy Chop (1), Frenzy (2) and Bark Shield (3) - time them to win'],
     ['🎯', 'Heartknot & Root Slam', 'Hit the glowing knot for big damage, and stop chopping when the boss slams'],
-    ['🦌', 'Raid rewards', 'Logs and acorns for every win, Rootwarden Antlers on your first clear, and rare Elder Leafwings']
+    ['🦌', 'Raid rewards', 'Logs and acorns for everyone on every win, plus a 25% chance at Rootwarden Antlers and 10% at Elder Leafwings']
   ];
   const store = () => TCS.store || { get: k => { try { return localStorage.getItem(k); } catch(e){ return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch(e){} } };
   function returning(){

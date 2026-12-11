@@ -65,11 +65,18 @@ const ok = (n, v, x) => { v ? pass++ : fail++; console.log((v ? 'PASS ' : 'FAIL 
   const r2 = await B.evaluate(async () => { const F = TCS.fb.F, db = F.getFirestore(TCS.fb.app); try { await F.updateDoc(F.doc(db, 'raids', TCS.raid.live.P.id), { ['dmg.' + TCS.cloud.uid]: 4999 }); return 'ok'; } catch(e){ return e.code; } });
   ok('impossible damage is refused', r2 === 'permission-denied', r2);
 
-  // the host wins -> both get the reward and the antlers
+  // the friend's game runs out of time first (calls it lost, writes nothing), then the host's game sees the boss die:
+  // both players still get the win, the logs and the acorns
+  const before = await B.evaluate(() => ({ ac: TCS.state.data.acorns || 0, wood: TCS.state.data.wood }));
+  await B.evaluate(() => TCS.raid._finish(false));
+  await B.waitForTimeout(800);
+  const docB = await B.evaluate(async () => { const F = TCS.fb.F, db = F.getFirestore(TCS.fb.app); return (await F.getDoc(F.doc(db, 'raids', TCS.raid.live.P.id))).data().status; });
+  ok('a loss is not written to the raid', docB === 'live', docB);
   await A.evaluate(() => TCS.raid._finish(true));
-  await B.waitForFunction(() => TCS.raid.live && TCS.raid.live.done, null, { timeout: 10000 }).catch(() => {});
-  const ra = await A.evaluate(() => ({ w: TCS.raid.record().wins, ant: !!TCS.state.data.cosmetics.antlers })), rb = await B.evaluate(() => ({ w: TCS.raid.record().wins, ant: !!TCS.state.data.cosmetics.antlers, res: TCS.raid.live && TCS.raid.live.result }));
-  ok('both players get the win and the Rootwarden Antlers', ra.w === 1 && ra.ant && rb.w === 1 && rb.ant && rb.res === true, { ra, rb });
+  await B.waitForFunction(() => TCS.raid.live && TCS.raid.live.result === true, null, { timeout: 10000 }).catch(() => {});
+  const ra = await A.evaluate(() => ({ w: TCS.raid.record().wins })), rb = await B.evaluate(() => ({ w: TCS.raid.record().wins, ac: TCS.state.data.acorns || 0, wood: TCS.state.data.wood, txt: (document.querySelector('.rd-outro') || {}).textContent || '' }));
+  ok('both players get the win', ra.w === 1 && rb.w === 1, { ra, rb });
+  ok('the friend whose game called it lost still gets logs + 150 acorns', rb.ac === before.ac + 150 && rb.wood > before.wood && /VICTORY/.test(rb.txt), { before, rb });
   ok('no page errors', errs.length === 0, errs.slice(0, 4));
   console.log(pass + '/' + (pass + fail) + ' passed');
   await b.close(); srv.close(); process.exit(fail ? 1 : 0);
