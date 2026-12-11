@@ -630,6 +630,7 @@
     return { ok: true, name: v.name };
   };
   LB._dn = () => dnMap;
+  LB._flushCache = () => { for (const k in realCache) delete realCache[k]; dnFirst = null; Object.keys(localStorage).forEach(k => { if (k.startsWith('tcs_lbc_') || k === DN_LS) localStorage.removeItem(k); }); };   // tests
 
   // frozen: Dimension 1 after the season start shows the final standings (stored entries only, no live override)
   function merge(bots, real, stat, dim, frozen){

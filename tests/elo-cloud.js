@@ -38,15 +38,15 @@ const ok = (n, v, x) => { v ? pass++ : fail++; console.log((v ? 'PASS ' : 'FAIL 
   // a player who has played ranked: their Elo is uploaded with the board entry
   const up = await A.evaluate(async () => { const S = TCS.state; S.data.mm = Object.assign(S.data.mm || {}, { elo: 612, peak: 612, rw: 18, rl: 4 });
     const okp = await TCS.leaderboard.push(true); const F = TCS.fb.F, db = F.getFirestore(TCS.fb.app);
-    const d = (await F.getDoc(F.doc(db, 'leaderboard2', TCS.cloud.uid))).data(); return { okp, elo: d && d.elo }; });
+    const d = (await F.getDoc(F.doc(db, 'leaderboard3', TCS.cloud.uid))).data(); return { okp, elo: d && d.elo }; });
   ok('push: Elo saved on the board entry', up.okp && up.elo === 612, up);
   const noRank = await B.evaluate(async () => { await TCS.leaderboard.push(true); const F = TCS.fb.F, db = F.getFirestore(TCS.fb.app);
-    const s = await F.getDoc(F.doc(db, 'leaderboard2', TCS.cloud.uid)); return s.exists() ? ('elo' in s.data()) : 'none'; });
+    const s = await F.getDoc(F.doc(db, 'leaderboard3', TCS.cloud.uid)); return s.exists() ? ('elo' in s.data()) : 'none'; });
   ok("push: players who never played ranked get no Elo", noRank === false || noRank === 'none', noRank);
 
   // rules
   const direct = (pg, elo) => pg.evaluate(async elo => { const F = TCS.fb.F, db = F.getFirestore(TCS.fb.app);
-    try { await F.setDoc(F.doc(db, 'leaderboard2', TCS.cloud.uid), { username: TCS.cloud.username, wins: 0, logs: 0, rebirths: 0, acorns: 0, elo, at: F.serverTimestamp() }); return 'ok'; } catch(e){ return e.code; } }, elo);
+    try { await F.setDoc(F.doc(db, 'leaderboard3', TCS.cloud.uid), { username: TCS.cloud.username, wins: 0, logs: 0, rebirths: 0, acorns: 0, elo, at: F.serverTimestamp() }); return 'ok'; } catch(e){ return e.code; } }, elo);
   ok('rules: Elo 9999 rejected', /permission/.test(await direct(B, 9999)));
   ok('rules: fractional Elo rejected', /permission/.test(await direct(B, 450.5)));
   ok('rules: Elo 450 accepted', (await direct(B, 450)) === 'ok');

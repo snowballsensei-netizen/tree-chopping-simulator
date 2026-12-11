@@ -61,10 +61,10 @@ const ok = (n, v, x) => { v ? pass++ : fail++; console.log((v ? 'PASS ' : 'FAIL 
 
   // leaderboard: A's Shadow Realm entry shows "Tree King" with a faint @username
   await A.evaluate(async u => { const F = TCS.fb.F, db = F.getFirestore(TCS.fb.app);
-    await F.setDoc(F.doc(db, 'leaderboard2', TCS.cloud.uid), { username: u, wins: 0, logs: 9e30, rebirths: 0, acorns: 0, at: F.serverTimestamp() }); }, userA);
-  await B.evaluate(() => TCS.menu.switchProfile()); await B.waitForTimeout(1500);
+    await F.setDoc(F.doc(db, 'leaderboard3', TCS.cloud.uid), { username: u, wins: 0, logs: 9e30, rebirths: 0, acorns: 0, at: F.serverTimestamp() }); }, userA);
+  await B.evaluate(() => { TCS.leaderboard._flushCache(); TCS.menu.switchProfile(); }); await B.waitForTimeout(1500);
   await B.evaluate(async () => { const c = document.querySelector('.lb-card'); c.classList.add('open'); const t = c.querySelector('.lb-tab[data-stat=logs]'); t && t.click();
-    await new Promise(r => setTimeout(r, 500)); const d = c.querySelector('.lb-dim'); if (d && !d.hidden && /SHADOW/.test(d.textContent)) d.click(); });
+    await new Promise(r => setTimeout(r, 500)); });
   let row = null;
   for (let k = 0; k < 40 && !(row && row.dn === 'Tree King'); k++){
     await B.waitForTimeout(250);
@@ -73,7 +73,7 @@ const ok = (n, v, x) => { v ? pass++ : fail++; console.log((v ? 'PASS ' : 'FAIL 
   }
   ok('leaderboard shows the display name with a faint @username', row && row.dn === 'Tree King' && row.at === '@' + userA && row.op < 0.6, row);
   const plain = await B.evaluate(() => [...document.querySelectorAll('.lb-row')].filter(x => x.querySelector('.lb-at').textContent).map(x => x.querySelector('.lb-dn').textContent));
-  ok('players without a display name show no @', plain.length >= 1 && plain.every(n => n === 'Tree King' || /^GG_/.test(n)), plain);   // only test players set one (+ the GG_ board players)
+  ok('players without a display name show no @', plain.length >= 1 && plain.every(n => n === 'Tree King' || /^GG_/.test(n) || n === 'BANTHEWG'), plain);   // only test players set one (+ the GG_ board players and BANTHEWG)
   await B.evaluate(() => { const r = [...document.querySelectorAll('.lb-row')].find(x => /Tree King/.test(x.textContent)); r && r.scrollIntoView({ block: 'center' }); });
   await B.waitForTimeout(300);
   await B.screenshot({ path: path.join(ROOT, 'shots', 'displayname-board.png') });

@@ -416,7 +416,7 @@ const benign = t => /fonts\.(googleapis|gstatic)\.com|ERR_INTERNET|permission|PE
       await tryIt('badStage', { aStage: 9, aCos: '||' });
       await tryIt('floatStage', { aStage: 1.5, aCos: '||' });
       await tryIt('badCos', { aStage: 2, aCos: 7 });
-      await tryIt('longCos', { aStage: 2, aCos: 'x'.repeat(60) });
+      await tryIt('longCos', { aStage: 2, aCos: 'x'.repeat(65) });
       await tryIt('ok', { aStage: 2, aCos: 'crown|beard|' });
       return out;
     }, uidQ);
