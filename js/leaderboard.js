@@ -30,6 +30,7 @@
   const season2Open = () => Date.now() >= SEASON2_AT;
   const liveDim = () => season2Open() ? 3 : seasonOpen() ? 2 : 1;   // the board players write to now; older ones are final standings
   const DIM_AT = { 2: SEASON_AT, 3: SEASON2_AT };
+  const SLOW_AT = Date.UTC(2026, 11, 15, 13, 30), SLOW = 0.65;   // Sky Isles board players: from Dec 15 2026 13:30 UTC they gain 35% slower (no drop)
   const FAST_AT = Date.UTC(2026, 11, 7, 18, 0), FAST = 2;   // Shadow Realm / Sky Isles board players: 2x pace from Dec 7 2026 18:00 UTC
   const SHADOW_SHIFT_H = 13;
   const DAY_H = 24;
@@ -160,6 +161,9 @@
   // display names some board players use ("GG_" + their username); the board shows them with a faint @username
   const BOT_DISPLAY = {}; ['solucky', 'green_pirate', 'dustyknight6', 'SuperRocket'].forEach(n => { BOT_DISPLAY[n.toLowerCase()] = 'GG_' + n; });
   BOT_DISPLAY.gg_parker = 'BANTHEWG';
+  // ~10% of board players use a LOG_ / log_ / LOG display name (fixed per name, so every client shows the same)
+  NAMES.names.forEach((n, i) => { const low = String(n).toLowerCase(); if (BOT_DISPLAY[low] || low === SOLUCKY || h01(i, 9191) >= 0.10) return;
+    const pre = ['LOG_', 'log_', 'LOG'][Math.floor(h01(i, 9292) * 3)]; BOT_DISPLAY[low] = (pre + n).slice(0, 16); });
   function makeNames(){ return NAMES.names; }
 
   /* ---------- bot model ----------
@@ -290,10 +294,13 @@
     // Shadow Realm bot days start 13 h before the opening (8 AM ET), so evening players start right away; only hours after it count
     if (dim >= 2){
       const base = x => x <= SHADOW_SHIFT_H ? 0 : hoursAt(b, x) - hoursAt(b, SHADOW_SHIFT_H);
-      H = base(tHours);
       // from FAST_AT the live boards' players play twice as fast (the Sky Isles: from their opening)
-      const tF = (FAST_AT - (DIM_AT[dim] - SHADOW_SHIFT_H * 3600000)) / 3600000;
-      if (tHours > tF) H += (FAST - 1) * (H - base(Math.max(tF, SHADOW_SHIFT_H)));
+      const t0 = DIM_AT[dim] - SHADOW_SHIFT_H * 3600000, tF = (FAST_AT - t0) / 3600000;
+      const fast = x => { const h = base(x); return x > tF ? h + (FAST - 1) * (h - base(Math.max(tF, SHADOW_SHIFT_H))) : h; };
+      H = fast(tHours);
+      // from SLOW_AT (Sky Isles) only 65% of the hours after it count: values keep climbing from where they were, just slower
+      const tS = (SLOW_AT - t0) / 3600000;
+      if (dim === 3 && tHours > tS){ const hS = fast(tS); H = hS + SLOW * (H - hS); }
     }
     if (dim < 2 && tHours > SPEED_FROM_H){
       let out = hoursAt(b, SPEED_STEPS[0][0]);
