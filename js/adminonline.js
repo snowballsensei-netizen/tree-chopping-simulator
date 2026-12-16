@@ -1,9 +1,9 @@
 /* adminonline.js — admin only (Shiv): "ONLINE NOW" list in the Settings > Admin box.
-   Real players whose game wrote presence/{uid} (js/friends.js, every 2 min while a save is loaded) in the last ONLINE_MS.
+   Real players whose game wrote presence/{uid} (js/friends.js, every 4 min while a save is loaded) in the last ONLINE_MS.
    Refreshes every 15 s while the admin box is on screen. Cloud mode only. API: TCS.adminOnline.refresh() -> Promise<rows> */
 (function(){
   const TCS = window.TCS, bus = TCS.bus, U = TCS.util;
-  const ONLINE_MS = 330000, EVERY = 60000;   // presence is written every 2 min; one read per player shown, so refresh once a minute
+  const ONLINE_MS = 330000, EVERY = 60000;   // presence is written every 4 min; one read per player shown, so refresh once a minute
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let box = null, busy = false, last = 0;
 

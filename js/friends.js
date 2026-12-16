@@ -161,7 +161,7 @@
   let db; try { db = F.getFirestore(fb.app); } catch(e){ return; }
 
   const HP = D.DUEL_HP || 100, CPS = D.DUEL_MAX_CPS || 20, CD = (D.DUEL_COUNTDOWN || 3) * 1000;
-    const EXPIRE = (D.DUEL_EXPIRE || 120) * 1000, FORFEIT = (D.DUEL_FORFEIT || 15) * 1000, ONLINE_MS = 330000;   // presence is written every 2 min
+    const EXPIRE = (D.DUEL_EXPIRE || 120) * 1000, FORFEIT = (D.DUEL_FORFEIT || 15) * 1000, ONLINE_MS = 330000;   // presence is written every 4 min
   const S = () => TCS.state;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
   const ms = t => t && t.toMillis ? t.toMillis() : 0;
@@ -210,9 +210,9 @@
     L(F.query(F.collection(db, 'duels'), F.where('a', '==', me)), onDuels);
     L(F.query(F.collection(db, 'duels'), F.where('b', '==', me)), onDuels);
     writePresence();
-    // Firestore free tier: presence written every 2 min; friends' presence read only while the friends list or raid menu is open
+    // Firestore free tier: presence written every 4 min; friends' presence read only while the friends list or raid menu is open
     let pt = 0;
-    presTimer = setInterval(() => { if (++pt % 2 === 0) writePresence(); if (ui && !ui.panel.hidden) refreshPresence(); sweep(); }, 60000);
+    presTimer = setInterval(() => { if (++pt % 4 === 0) writePresence(); if (ui && !ui.panel.hidden) refreshPresence(); sweep(); }, 60000);
     loadBots(); botTimer = setInterval(botTick, 3000); settleBotDuel();
     render();
   }
@@ -291,7 +291,8 @@
       b.set(F.doc(db, 'friends', me, 'list', from), { uid: from, username: r.username, at: F.serverTimestamp() });
       b.set(F.doc(db, 'friends', from, 'list', me), { uid: me, username: C.username, at: F.serverTimestamp() });
       b.delete(F.doc(db, 'friendReqs', from + '_' + me));
-      await b.commit();
+      // out of database quota: the write never settles (it is retried for hours), so say so instead of doing nothing
+      if (!await Promise.race([b.commit().then(() => true), new Promise(r => setTimeout(r, 8000))])) return err('Servers are full - try again later');
       return { ok: true, accepted: true };
     } catch(e){ console.warn(e); return err('Could not accept'); }
   };

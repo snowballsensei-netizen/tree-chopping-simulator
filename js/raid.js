@@ -20,7 +20,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
   const sfx = (n, o) => { try { TCS.audio.play(n, o); } catch(e){} };
   const COLORS = ['#ffd23f', '#5ec2ff', '#ff7a9c', '#8be05a'];
-  const ANTLER_CHANCE = 0.25, WINGS_CHANCE = 0.10, GRACE = 4, LOBBY_MS = 5 * 60000, BOSS = 'ELDER ROOTWARDEN';
+  const ANTLER_CHANCE = 0.25, WINGS_CHANCE = 0.10, GRACE = 4, NET_MS = 2000, LOBBY_MS = 5 * 60000, BOSS = 'ELDER ROOTWARDEN';
   const TEST = typeof location !== 'undefined' && /[?&]raidbots\b/.test(location.search) &&
     (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || /[?&](local|emu)\b/.test(location.search));
   const TEST_BOTS = 3;
@@ -178,6 +178,7 @@
     F().updateDoc(ref, { members: F().arrayUnion(me), ['names.' + me]: myName(), ['looks.' + me]: lookStr() }).then(() => {
       const P = { id, host: d.host, hostName: d.hostName, isHost: false, status: 'lobby', createdAt: Date.now(), members: [{ key: me, uid: me, name: myName(), me: true, look: lookStr(), joined: true }], invited: {}, doc: null, unsub: null };
       RD.party = P; listen(P); delete invites[id]; renderCards(); RD.open();
+      F().updateDoc(ref, { invited: F().arrayRemove(me) }).catch(() => {});   // joined: my invite list stops getting this raid's updates (each one is a database read)
     }, e => { console.warn('raid join', e && e.code); toast('Raid is full or gone'); delete invites[id]; renderCards(); });
   }
   function declineInvite(id){
@@ -324,7 +325,7 @@
     if (RD.live !== L || L.done) return;
     const t = fightT(L), now = performance.now(), dt = Math.max(0, Math.min(0.2, (now - (L.tickAt || now)) / 1000)); L.tickAt = now;
     if (t >= 0) L.bots.forEach(b => { const before = b.st.dmg; const c = RC.botStep(b.B, b.st, L.T, t - dt, dt); if (c > 0) swingSide(L, b.m.i, c, b.st.dmg - before > c); });
-    if (L.P.id && t >= 0){ if ((L.mine !== L.sent.d || L.runes !== L.sent.r || L.bots.some(b => b.st.dmg !== b.sent || b.st.runes !== b.sentR)) ? now - L.lastWrite >= 1000 : now - L.lastWrite >= 6000) netOut(L); }
+    if (L.P.id && t >= 0){ if ((L.mine !== L.sent.d || L.runes !== L.sent.r || L.bots.some(b => b.st.dmg !== b.sent || b.st.runes !== b.sentR)) ? now - L.lastWrite >= NET_MS : now - L.lastWrite >= 6000) netOut(L); }
     if (t >= 0 && left(L) <= 0) return finish(L, true);
     if (t >= CFG.FIGHT + (L.P.id ? GRACE : 0)) return finish(L, false);
   }

@@ -816,6 +816,7 @@ Already friends|Ya son amigos|Já são amigos|Déjà amis|Schon befreundet|이�
 Could not send|No se pudo enviar|Não deu para enviar|Envoi impossible|Senden fehlgeschlagen|보낼 수 없어요|送れませんでした
 No request|Sin solicitud|Sem pedido|Aucune demande|Keine Anfrage|요청이 없어요|リクエストなし
 Could not accept|No se pudo aceptar|Não deu para aceitar|Impossible d'accepter|Annehmen fehlgeschlagen|수락할 수 없어요|承認できませんでした
+Servers are full - try again later|Servidores llenos: inténtalo luego|Servidores cheios - tente depois|Serveurs saturés - réessaie plus tard|Server sind voll - versuch es später|서버가 꽉 찼어요 - 나중에 다시 해 주세요|サーバーが混雑中 - あとでもう一度
 Failed|Error|Falhou|Échec|Fehler|실패|失敗
 accepted your friend request|aceptó tu solicitud de amistad|aceitou seu pedido de amizade|a accepté ta demande d'ami|hat deine Anfrage angenommen|님이 친구 요청을 수락했어요|がフレンド申請を承認しました
 Enter an amount|Escribe una cantidad|Digite uma quantia|Entre un montant|Menge eingeben|수량을 입력하세요|量を入力してね

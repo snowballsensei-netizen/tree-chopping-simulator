@@ -514,13 +514,13 @@
     pushing = F.setDoc(F.doc(d, COLL(dim), cl.uid), Object.assign({ username: cl.username }, s, { at: F.serverTimestamp() }))
       .then(() => { lastSent = key; clearTimeout(retry); retry = null; return true; }, e => {
         console.warn('leaderboard write', e && e.code);
-        if (!retry) retry = setTimeout(() => { retry = null; LB.push(true); }, 20000);   // e.g. offline: try again
+        if (!retry) retry = setTimeout(() => { retry = null; LB.push(true); }, 120000);   // e.g. offline: try again
         return false;
       });
     return pushing;
   };
-  // while playing: upload at most every 20 s (only when something changed), so the board stays close to live
-  const PUSH_MS = 300000;   // Firestore free tier (20K writes/day shared by everyone): the board updates every 5 min while playing
+  // while playing: upload at most every 10 min (only when something changed), so the board stays close to live
+  const PUSH_MS = 600000;   // Firestore free tier (20K writes/day shared by everyone): the board updates every 10 min while playing
   bus.on('save', () => { if (Date.now() - lastPush >= PUSH_MS) LB.push(); });
   setInterval(() => { if (TCS.state && TCS.state.loaded && Date.now() - lastPush >= PUSH_MS) LB.push(); }, 5000);
   bus.on('load', () => setTimeout(() => LB.push(), 0));
@@ -597,35 +597,48 @@
   bus.on('menuOpen', () => setTimeout(adminBackfill, 2000));
   bus.on('cloudStatus', e => { if (e && e.online) setTimeout(adminBackfill, 2000); });
 
-  // real players: a live Firestore listener on the shown board (top 50 by that stat) while the menu is visible.
-  // After the first read it only receives the entries that change, so a 10 s refresh stays cheap.
-  const realCache = {};   // stat -> {t, rows} (last known rows, also used while the listener warms up)
-  let live = null;        // {stat, unsub, ready: Promise}
+  const realCache = {};   // stat + dim -> {t, rows}
   function rowsOf(qs, stat){
     const rows = [];
     qs.forEach(doc => { const v = doc.data(); if (typeof v[stat] === 'number' && v[stat] > 0) rows.push({ id: 'u_' + doc.id, uid: doc.id, name: String(v.username || '?').slice(0, 16), value: v[stat] }); });
     return rows;
   }
-  // Firestore free tier (50K reads/day shared by everyone): no live listener. One read of the top 50 per board,
-  // kept 5 min (also across reloads), so a player sitting on the menu costs ~10 reads/min at most.
-  const REAL_TTL = 300000;
+  // Firestore free tier (50K reads/day shared by everyone): no live listener. One read per board every 10 min (also across
+  // reloads), and only of the players who can make the top 50: those at or above the 50th board player. Final boards never
+  // change, so they are kept for good.
+  const REAL_TTL = 600000;
   function stopLive(){}
   LB._stopLive = stopLive;
   const realBusy = {};
-  async function fetchReal(stat, dim){
-    const cl = C(), d = db(); if (!cl || !d) return [];
-    const key = stat + dim, lsKey = 'tcs_lbc_' + key;
-    if (!realCache[key]){ const c = TCS.store.getJSON(lsKey, null); if (c && c.rows && Date.now() - c.t < REAL_TTL) realCache[key] = c; }
+  const ttlOf = (stat, dim) => !GLOBAL[stat] && dim < liveDim() ? Infinity : REAL_TTL;
+  const lsOf = (stat, dim) => 'tcs_lbc_' + stat + dim + (ttlOf(stat, dim) === Infinity ? 'f' : '');
+  // the real players of a board that can be in its top 50, next to these bot rows
+  function readBoard(stat, dim, bots){
+    const F = fb().F, vals = (bots || []).map(b => b.value).sort((a, b) => b - a), min = vals.length >= TOP ? vals[TOP - 1] : 0;
+    const q = [F.collection(db(), COLL(dim))]; if (min > 0) q.push(F.where(stat, '>=', min));
+    return F.getDocs(F.query(...q, F.orderBy(stat, 'desc'), F.limit(TOP))).then(qs => {
+      if (qs.metadata && qs.metadata.fromCache) throw { code: 'unavailable' };   // offline / quota: not a real answer
+      const c = { t: Date.now(), rows: rowsOf(qs, stat) };
+      realCache[stat + dim] = c; TCS.store.setJSON(lsOf(stat, dim), c);
+      return c.rows;
+    });
+  }
+  function cachedBoard(stat, dim){
+    const key = stat + dim, ttl = ttlOf(stat, dim);
+    if (!realCache[key]){ const c = TCS.store.getJSON(lsOf(stat, dim), null); if (c && c.rows) realCache[key] = c; }
     const c = realCache[key];
-    if (c && Date.now() - c.t < REAL_TTL) return c.rows;
-    if (!realBusy[key]){
-      const F = fb().F;
-      realBusy[key] = F.getDocs(F.query(F.collection(d, COLL(dim)), F.orderBy(stat, 'desc'), F.limit(TOP)))
-        .then(qs => { realCache[key] = { t: Date.now(), rows: rowsOf(qs, stat) }; TCS.store.setJSON(lsKey, realCache[key]); },
-              e => { console.warn('leaderboard read', e && e.code); if (c) c.t = Date.now() - REAL_TTL + 60000; })   // retry in 1 min
+    return { c, fresh: !!c && Date.now() - c.t < ttl };
+  }
+  const readFail = {};
+  async function fetchReal(stat, dim, bots){
+    const cl = C(), d = db(); if (!cl || !d) return [];
+    const key = stat + dim, { c, fresh } = cachedBoard(stat, dim);
+    if (fresh) return c.rows;
+    if (!realBusy[key] && !(Date.now() - (readFail[key] || 0) < 60000)){   // after a failed read: wait a minute
+      realBusy[key] = readBoard(stat, dim, bots).catch(e => { console.warn('leaderboard read', e && e.code); readFail[key] = Date.now(); })
         .then(() => { delete realBusy[key]; });
     }
-    if (!c) await Promise.race([realBusy[key], new Promise(r => setTimeout(r, 4000))]);
+    if (!c && realBusy[key]) await Promise.race([realBusy[key], new Promise(r => setTimeout(r, 4000))]);
     return (realCache[key] && realCache[key].rows) || [];
   }
   /* ---------- display names ----------
@@ -634,22 +647,29 @@
   const DN_COLL = 'displayNames', DN_WAIT = 48 * 3600 * 1000;
   let dnMap = {}, dnFirst = null;
   const DN_RE = /^[A-Za-z0-9_]+( [A-Za-z0-9_]+)*$/;
-  const DN_TTL = 1800000, DN_LS = 'tcs_dnc';   // one read of the names every 30 min (kept across reloads), not a live listener
-  function watchNames(force){
-    if (dnFirst && !force && Date.now() - dnFirst.t < DN_TTL) return dnFirst.p;
+  // only the names of the players on screen (and my own) are read, each one at most every 30 min (kept across reloads)
+  const DN_TTL = 1800000, DN_LS = 'tcs_dnc';
+  let dnAt = {};   // uid -> when its name was last read (also when it has none)
+  function watchNames(uids, force){
     const d = db(); if (!d) return Promise.resolve();
-    if (!force && !dnFirst){ const c = TCS.store.getJSON(DN_LS, null); if (c && c.m && Date.now() - c.t < DN_TTL){ dnMap = c.m; dnFirst = { t: c.t, p: Promise.resolve() }; bus.emit('displayName'); return dnFirst.p; } }
-    const F = fb().F;
-    const p = F.getDocs(F.collection(d, DN_COLL)).then(qs => {
-      const m = {};
-      qs.forEach(doc => { const v = doc.data(); if (v && typeof v.name === 'string') m[doc.id] = { name: v.name.slice(0, 16), at: v.at && v.at.toMillis ? v.at.toMillis() : Date.now() }; });
-      const changed = JSON.stringify(m) !== JSON.stringify(dnMap); dnMap = m;
-      TCS.store.setJSON(DN_LS, { t: Date.now(), m });
-      if (changed && current) LB.refresh(true);
-      bus.emit('displayName');
-    }, e => { console.warn('display names', e && e.code); if (dnFirst) dnFirst.t = Date.now() - DN_TTL + 60000; });
-    dnFirst = { t: Date.now(), p };
-    return p;
+    if (!dnFirst){
+      dnFirst = true; const c = TCS.store.getJSON(DN_LS, null);
+      if (c && c.m && c.a){ dnMap = c.m; dnAt = c.a; bus.emit('displayName'); }
+    }
+    const cl = C(), now = Date.now(), want = {};
+    (uids || []).concat(cl && cl.uid ? [cl.uid] : []).forEach(u => { if (u && (force || !(now - (dnAt[u] || 0) < DN_TTL))) want[u] = 1; });
+    const list = Object.keys(want); if (!list.length) return Promise.resolve();
+    list.forEach(u => { dnAt[u] = now; });
+    const F = fb().F, jobs = [];
+    for (let i = 0; i < list.length; i += 30){
+      const part = list.slice(i, i + 30);
+      jobs.push(F.getDocs(F.query(F.collection(d, DN_COLL), F.where(F.documentId(), 'in', part))).then(qs => {
+        if (qs.metadata && qs.metadata.fromCache) throw { code: 'unavailable' };
+        part.forEach(u => { delete dnMap[u]; });
+        qs.forEach(doc => { const v = doc.data(); if (v && typeof v.name === 'string') dnMap[doc.id] = { name: v.name.slice(0, 16), at: v.at && v.at.toMillis ? v.at.toMillis() : Date.now() }; });
+      }).catch(e => { console.warn('display names', e && e.code); part.forEach(u => { dnAt[u] = now - DN_TTL + 60000; }); }));   // retry in 1 min
+    }
+    return Promise.all(jobs).then(() => { TCS.store.setJSON(DN_LS, { m: dnMap, a: dnAt }); bus.emit('displayName'); });
   }
   LB.validateDisplayName = function(n){
     n = String(n || '').replace(/\s+/g, ' ').trim();
@@ -676,11 +696,11 @@
     const F = fb().F;
     try { await F.setDoc(F.doc(d, DN_COLL, cl.uid), { name: v.name, at: F.serverTimestamp() }); }
     catch(e){ console.warn('display name', e && e.code); return { ok: false, err: 'Could not save, try again later' }; }
-    dnMap[cl.uid] = { name: v.name, at: Date.now() }; TCS.store.setJSON(DN_LS, { t: dnFirst ? dnFirst.t : Date.now(), m: dnMap }); if (current) LB.refresh(true);
+    dnMap[cl.uid] = { name: v.name, at: Date.now() }; dnAt[cl.uid] = Date.now(); TCS.store.setJSON(DN_LS, { m: dnMap, a: dnAt }); if (current) LB.refresh(true);
     return { ok: true, name: v.name };
   };
   LB._dn = () => dnMap;
-  LB._flushCache = () => { for (const k in realCache) delete realCache[k]; dnFirst = null; Object.keys(localStorage).forEach(k => { if (k.startsWith('tcs_lbc_') || k === DN_LS) localStorage.removeItem(k); }); };   // tests
+  LB._flushCache = () => { for (const k in realCache) delete realCache[k]; for (const k in readFail) delete readFail[k]; dnFirst = null; dnAt = {}; Object.keys(localStorage).forEach(k => { if (k.startsWith('tcs_lbc_') || k === DN_LS) localStorage.removeItem(k); }); };   // tests
 
   // frozen: Dimension 1 after the season start shows the final standings (stored entries only, no live override)
   function merge(bots, real, stat, dim, frozen){
@@ -730,7 +750,7 @@
     });
     return out;
   };
-  const awardBusy = {};
+  const awardBusy = {}, awardFail = {};
   LB.checkAwards = function(season){
     season = season || 1;
     const Z = SEASONS[season], cl = C(), d = db();
@@ -738,11 +758,13 @@
     const have = TCS.store.getJSON(Z.key + cl.uid, null);
     if (have) return Promise.resolve(Object.assign({ season }, have));
     if (awardBusy[season]) return awardBusy[season];
-    const F = fb().F, uid = cl.uid, real = {};
-    awardBusy[season] = Promise.all(STATS.map(st => F.getDocs(F.query(F.collection(d, Z.coll), F.orderBy(st, 'desc'), F.limit(TOP)))
-      .then(qs => { real[st] = rowsOf(qs, st); })))
+    if (Date.now() - (awardFail[season] || 0) < 600000) return Promise.resolve(null);   // the last check failed (quota / offline): not every minute
+    const F = fb().F, uid = cl.uid, real = {}, bots = at(Z.tick(), Z.dim);
+    // not on that season's boards at all = nothing to award (1 read); else the final boards, which are kept on this device
+    awardBusy[season] = F.getDocFromServer(F.doc(d, Z.coll, uid)).then(s => s.exists() && Promise.all(STATS.map(async st => {
+      const { c, fresh } = cachedBoard(st, Z.dim); real[st] = fresh ? c.rows : await readBoard(st, Z.dim, bots[st]); })))
       .then(() => { const a = LB.awardsFor(uid, real, season); a.at = Date.now(); TCS.store.setJSON(Z.key + uid, a); return a; })
-      .catch(e => { console.warn('season awards', e && e.code); return null; })
+      .catch(e => { console.warn('season awards', e && e.code); awardFail[season] = Date.now(); return null; })
       .finally(() => { awardBusy[season] = null; });
     return awardBusy[season];
   };
@@ -899,8 +921,8 @@
     const tk = nowTick() + (LB._offset || 0);
     const stat = tab, elo = !!GLOBAL[stat], dim = elo ? liveDim() : viewDim(), frozen = !elo && dim < liveDim();
     const bots = stat === 'bosses' ? bossBoard(tk) : elo ? eloBoard(tk) : at(tk, dim)[stat];
-    const real = await fetchReal(stat, dim);
-    if (C()) await Promise.race([watchNames(), new Promise(r => setTimeout(r, 2000))]);
+    const real = await fetchReal(stat, dim, bots);
+    if (C()) await Promise.race([watchNames(merge(bots, real, stat, dim, frozen).rows.map(r => r.uid)), new Promise(r => setTimeout(r, 2000))]);
     if (my !== gen) return;
     const m = merge(bots, real, stat, dim, frozen);
     // don't move rows under a scrolling finger: retry shortly
@@ -972,7 +994,7 @@
     if (timer) return;
     let last = null;
     timer = setInterval(() => {
-      if (!menuVisible()){ last = null; stopLive(); return; }
+      if (!menuVisible() || document.hidden){ last = null; stopLive(); return; }
       const tk = nowTick();
       if (tk !== last){ last = tk; if (tk !== curTick) LB.refresh(); }
     }, 1000);

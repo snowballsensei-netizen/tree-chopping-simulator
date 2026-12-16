@@ -61,7 +61,7 @@ const ok = (n, v, x) => { v ? pass++ : fail++; console.log((v ? 'PASS ' : 'FAIL 
 
   // leaderboard: A's Shadow Realm entry shows "Tree King" with a faint @username
   await A.evaluate(async u => { const F = TCS.fb.F, db = F.getFirestore(TCS.fb.app);
-    await F.setDoc(F.doc(db, 'leaderboard3', TCS.cloud.uid), { username: u, wins: 0, logs: 9e30, rebirths: 0, acorns: 0, at: F.serverTimestamp() }); }, userA);
+    await F.setDoc(F.doc(db, 'leaderboard3', TCS.cloud.uid), { username: u, wins: 0, logs: 9e90, rebirths: 0, acorns: 0, at: F.serverTimestamp() }); }, userA);
   await B.evaluate(() => { TCS.leaderboard._flushCache(); TCS.menu.switchProfile(); }); await B.waitForTimeout(1500);
   await B.evaluate(async () => { const c = document.querySelector('.lb-card'); c.classList.add('open'); const t = c.querySelector('.lb-tab[data-stat=logs]'); t && t.click();
     await new Promise(r => setTimeout(r, 500)); });
