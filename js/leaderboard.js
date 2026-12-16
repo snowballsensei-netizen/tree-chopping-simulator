@@ -385,7 +385,7 @@
      members win together and stay within a few wins of each other. A party's pace = the duel wins gained since BOSS_AT by one Sky
      Isles player, BOSS_DIV times slower. The top two are a pair that always raids together: BOSS_LEAD above the best other
      party (so ~5.5x slower than the top duel wins), never more than 2 wins apart. Every count only goes up. */
-  const BOSS_AT = Date.UTC(2026, 11, 16, 13, 5), BOSS_DIV = 6, BOSS_LEAD = 1.1;
+  const BOSS_AT = Date.UTC(2026, 11, 16, 3, 0), BOSS_DIV = 6, BOSS_LEAD = 1.1;
   const bossZ = SEASON2_AT - SHADOW_SHIFT_H * 3600000, bossH0 = (BOSS_AT - bossZ) / 3600000;
   const bossPace = (b, t) => Math.max(0, effHours(b, t, 3) - effHours(b, bossH0, 3)) * b.duel / BOSS_DIV;
   let bossCast = null;
