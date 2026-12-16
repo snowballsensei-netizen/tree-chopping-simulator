@@ -2,10 +2,10 @@
 #menu-root .lb-card{position:absolute;top:72px;right:16px;width:300px;max-height:min(540px,calc(100% - 90px));display:flex;flex-direction:column;
   padding:10px 10px 8px;box-sizing:border-box;gap:6px;box-shadow:0 6px 0 rgba(0,0,0,.22),0 14px 30px rgba(0,0,0,.2);font-family:var(--font)}
 #menu-root .lb-head{display:flex;align-items:center;gap:6px}
-#menu-root .lb-tabs{display:flex;gap:6px;flex:1}
-#menu-root .lb-tab{flex:1;height:38px;border:3px solid var(--ink);border-radius:10px;background:#e8eef2;cursor:pointer;padding:3px;display:flex;align-items:center;justify-content:center;
+#menu-root .lb-tabs{display:flex;gap:4px;flex:1;min-width:0}
+#menu-root .lb-tab{flex:1;min-width:0;height:38px;border:3px solid var(--ink);border-radius:10px;background:#e8eef2;cursor:pointer;padding:2px;display:flex;align-items:center;justify-content:center;
   box-shadow:0 3px 0 rgba(0,0,0,.25)}
-#menu-root .lb-tab svg{width:26px;height:26px;display:block}
+#menu-root .lb-tab svg{width:100%;max-width:26px;height:26px;display:block}
 #menu-root .lb-tab:hover{background:#f6f9fb}
 #menu-root .lb-tab.on{background:#ffd23f;transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.25)}
 #menu-root .lb-tab:focus-visible,#menu-root .lb-x:focus-visible,#menu-root .lb-btn:focus-visible{outline:3px solid #2b8fd6;outline-offset:2px}
@@ -56,3 +56,4 @@
 }
 @keyframes lbSheet{from{transform:translateY(30px);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){ #menu-root .lb-row{transition:none} #menu-root .lb-row.up,#menu-root .lb-row.new{animation:none} }
+@media (max-width:400px){#menu-root .lb-head{gap:4px}#menu-root .lb-tabs{gap:3px}#menu-root .lb-tab{border-width:2px;padding:1px}#menu-root .lb-head .lb-dim{padding-left:4px;padding-right:4px}#menu-root .lb-head .lb-x{width:34px;flex:none}}

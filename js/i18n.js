@@ -316,6 +316,10 @@ Cloud save|Guardado en la nube|Salvo na nuvem|Sauvegarde en ligne|Cloud-Speicher
 Offline|Sin conexión|Offline|Hors ligne|Offline|오프라인|オフライン
 // ---- leaderboard
 Leaderboards|Clasificaciones|Rankings|Classements|Bestenlisten|순위표|ランキング
+Boss Wins|Jefes vencidos|Chefes vencidos|Boss vaincus|Boss-Siege|보스 승리|ボス討伐数
+boss win|jefe vencido|chefe vencido|boss vaincu|Boss-Sieg|보스 승리|ボス討伐
+boss wins|jefes vencidos|chefes vencidos|boss vaincus|Boss-Siege|보스 승리|ボス討伐
+No boss wins yet - beat the raid boss with friends!|Aún no hay jefes vencidos: ¡derrota al jefe con amigos!|Nenhum chefe vencido ainda: derrote o chefe com amigos!|Aucun boss vaincu pour l'instant : bats-le avec des amis !|Noch keine Boss-Siege - besiege den Boss mit Freunden!|아직 보스 승리가 없어요 - 친구와 함께 보스를 물리치세요!|まだボス討伐がありません。フレンドと倒そう！
 Duel Wins|Duelos ganados|Duelos vencidos|Duels gagnés|Duellsiege|결투 승리|決闘の勝ち
 New global regions are now being accounted for|Ahora se incluyen nuevas regiones globales|Novas regiões globais agora estão sendo contabilizadas|Les nouvelles régions du monde sont désormais prises en compte|Neue globale Regionen werden jetzt berücksichtigt|새로운 글로벌 지역이 이제 반영됩니다|新しい世界の地域が反映されるようになりました
 Logs|Troncos|Toras|Bûches|Stämme|통나무|丸太

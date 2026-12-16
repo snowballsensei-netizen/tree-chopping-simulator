@@ -13,8 +13,9 @@
   const bus = TCS.bus;
   const TICK_MS = 10000, TOP = 50, BOT_N = 470, OLD_N = 190;   // bots 190-449 (added Nov 30) are heavy grinders, 450-469 elite (see ELITE_N)
   const STATS = ['wins', 'logs', 'rebirths', 'acorns'];
-  const TITLES = { wins: 'Duel Wins', logs: 'Logs', rebirths: 'Rebirths', acorns: 'Acorns', elo: 'Elo' };
-  const TABS = STATS.concat(['elo']);   // + the ranked Elo board (Shadow Realm timeline only, never frozen, no awards)
+  const TITLES = { wins: 'Duel Wins', logs: 'Logs', rebirths: 'Rebirths', acorns: 'Acorns', elo: 'Elo', bosses: 'Boss Wins' };
+  const GLOBAL = { elo: 1, bosses: 1 };   // one board for all dimensions
+  const TABS = STATS.concat(['elo', 'bosses']);   // + the ranked Elo board (Shadow Realm timeline only, never frozen, no awards)
   const EPOCH = Date.UTC(2026, 9, 1);   // day 0 of the bot timeline (2026-10-01)
   // Dimension 1 bots speed up in steps (no jumps: each step only multiplies the hours played after it):
   // x2.5 from 8 AM Eastern Nov 30, x5 from 11:30 AM Eastern Nov 30
@@ -380,7 +381,43 @@
       .sort((a, b) => b.value - a.value || (a.id < b.id ? -1 : 1)).slice(0, TOP);
   }
 
-  const LB = TCS.leaderboard = { STATS, TABS, RANKED_AT, eloBoard, TICK_MS, TOP, bots: BOTS, shadowBots: SBOTS, skyBots: KBOTS, at, tick: nowTick, SEASON_AT, seasonOpen, seasonTick,
+  /* boss wins board (co-op raids): everyone starts at 0 at BOSS_AT. Most board players raid with a fixed party (2-4), so party
+     members win together and stay within a few wins of each other. A party's pace = the duel wins gained since BOSS_AT by one Sky
+     Isles player, BOSS_DIV times slower. The top two are a pair that always raids together: BOSS_LEAD above the best other
+     party (so ~5.5x slower than the top duel wins), never more than 2 wins apart. Every count only goes up. */
+  const BOSS_AT = Date.UTC(2026, 11, 16, 13, 5), BOSS_DIV = 6, BOSS_LEAD = 1.1;
+  const bossZ = SEASON2_AT - SHADOW_SHIFT_H * 3600000, bossH0 = (BOSS_AT - bossZ) / 3600000;
+  const bossPace = (b, t) => Math.max(0, effHours(b, t, 3) - effHours(b, bossH0, 3)) * b.duel / BOSS_DIV;
+  let bossCast = null;
+  function bossParties(){
+    if (bossCast) return bossCast;
+    const refs = KBOTS.map(b => ({ b, g: bossPace(b, bossH0 + 14 * DAY_H) })).sort((a, b) => b.g - a.g || a.b.i - b.b.i).map(x => x.b);
+    const names = refs.filter(b => b.name !== SOLUCKY);   // solucky is a real account: only their own wins count here
+    const pair = names.slice(2, 4), shuf = (l, k) => l.map(b => ({ b, r: h01(b.i, k) })).sort((a, b) => a.r - b.r).map(x => x.b);
+    const same = shuf(names.slice(0, 2).concat(names.slice(4, 50)), 6161), other = shuf(names.slice(150, 300), 6262).slice(0, 12);   // faces from the other boards + a few new ones
+    const crowd = []; same.forEach((b, i) => { crowd.push(b); if (i % 4 === 1 && other.length) crowd.push(other.pop()); });
+    const parties = [];
+    for (let i = 0, j = 0; i < crowd.length; j++){
+      const u = h01(j, 6363), n = u < 0.35 ? 1 : u < 0.7 ? 2 : u < 0.88 ? 3 : 4;
+      parties.push({ ref: refs[j * 3], who: crowd.slice(i, i + n) }); i += n;
+    }
+    return bossCast = { pair, parties };
+  }
+  function bossBoard(tick){
+    const t = (tick * TICK_MS - bossZ) / 3600000; if (t <= bossH0) return [];
+    const c = bossParties(), rows = []; let best = 0;
+    const add = (b, v) => { if (v > 0) rows.push({ id: 'r' + b.i, name: b.name, value: v }); };
+    c.parties.forEach(p => {
+      const x = bossPace(p.ref, t), n = Math.floor(x); best = Math.max(best, x);
+      p.who.forEach((b, k) => { let v = n; if (k) for (let w = 1; w <= n; w++) if (h01(b.i * 61 + 9, w) < 0.02 + 0.04 * h01(b.i, 6464)) v--; add(b, v); });   // missed a raid now and then
+    });
+    const top = Math.floor(best * BOSS_LEAD);
+    add(c.pair[0], top); add(c.pair[1], top - Math.min(2, Math.floor(top / 25)));
+    const lead = id => id === 'r' + c.pair[0].i ? 0 : id === 'r' + c.pair[1].i ? 1 : 2;
+    return rows.sort((a, b) => b.value - a.value || lead(a.id) - lead(b.id) || (a.id < b.id ? -1 : 1)).slice(0, TOP);
+  }
+
+  const LB = TCS.leaderboard = { STATS, TABS, RANKED_AT, eloBoard, BOSS_AT, bossBoard, _bossParties: bossParties, TICK_MS, TOP, bots: BOTS, shadowBots: SBOTS, skyBots: KBOTS, at, tick: nowTick, SEASON_AT, seasonOpen, seasonTick,
     SEASON2_AT, season2Open, season2Tick, liveDim, _botStats: botStats, _hoursAt: hoursAt, _rebirthsOf: rebirthsOf, _log10LogsAt: log10LogsAt, _acornsAt: acornsAt, EPOCH, ELITE_N, ELITE_H, makeHandles, kinds: NAMES.kinds, REAL_TAKEN };
   // every bot name (lower-case), so nobody can sign up as one and friend requests to them look normal
   const BOT_NAMES = {}; BOTS.forEach(b => { BOT_NAMES[b.name.toLowerCase()] = b.name; });
@@ -450,12 +487,16 @@
     // Elo: any slot (both dimensions) that has played ranked; the best one counts
     best.elo = 0;
     for (let s = 0; s < 9; s++){ const e = eloOf(s === live ? S.data : TCS.store.getJSON('tcs_csave_' + cl.uid + '_' + s, null)); if (e > best.elo) best.elo = e; }
+    // boss wins: all raid wins of the account, every slot added up
+    best.bosses = 0;
+    for (let s = 0; s < 9; s++){ const d = s === live ? S.data : TCS.store.getJSON('tcs_csave_' + cl.uid + '_' + s, null); best.bosses += Math.floor(n0(d && d.raid && d.raid.wins)); }
     return best;
   }
   // rules caps: whole numbers, rebirths <= 1000, acorns <= 1e8, wins <= 1e6
   function clampStats(s){
     const o = { wins: Math.min(1e6, Math.floor(s.wins)), logs: s.logs, rebirths: Math.min(1000, Math.floor(s.rebirths)), acorns: Math.min(1e8, Math.floor(s.acorns)) };
     if (s.elo > 0) o.elo = Math.max(100, Math.min(5000, Math.round(s.elo)));   // rules: optional, whole number 100..5000
+    if (s.bosses > 0) o.bosses = Math.min(100000, Math.floor(s.bosses));   // optional too
     return o;
   }
   let lastPush = 0, lastSent = null, pushing = null, retry = null;
@@ -464,7 +505,7 @@
     const cl = C(), d = db(); if (!cl || !cl.uid || !cl.username || !d) return Promise.resolve(false);
     const dim = liveDim();
     let s = myStats(dim); if (!s) return Promise.resolve(false);
-    if (dim >= 2 && !STATS.some(k => s[k] > 0) && !(s.elo > 0)) return Promise.resolve(true);   // not in the Shadow Realm yet
+    if (dim >= 2 && !STATS.some(k => s[k] > 0) && !(s.elo > 0) && !(s.bosses > 0)) return Promise.resolve(true);   // not in the Shadow Realm yet
     s = clampStats(s);
     const key = JSON.stringify(s) + cl.uid + dim;
     if (!force && key === lastSent) return Promise.resolve(true);
@@ -526,6 +567,7 @@
         if (!raise) continue;
         if (have[uid]) next.wins = Math.min(next.wins, (h.wins || 0) + 20);   // rules cap per write
         if (typeof h.elo === 'number') next.elo = h.elo;   // only the player's own game knows their Elo
+        if (typeof h.bosses === 'number') next.bosses = h.bosses;
         try { await F.setDoc(F.doc(d, coll, uid), Object.assign({ username: best[uid].username }, next, { at: F.serverTimestamp() })); n++; }
         catch(e){ console.warn('leaderboard backfill', uid, e && e.code); }
       }
@@ -547,6 +589,7 @@
       else if (kind === 'rebirths'){ next.rebirths = Math.max(0, Math.floor(next.rebirths + n)); next.logs = 0; }   // a rebirth starts the stage at 0 logs
       else next.logs = Math.max(0, next.logs + n);
       if (typeof h.elo === 'number') next.elo = h.elo;
+      if (typeof h.bosses === 'number') next.bosses = h.bosses;
       await F.setDoc(ref, Object.assign({ username: h.username }, clampStats(next), { at: F.serverTimestamp() }));
       return true;
     } catch(e){ console.warn('leaderboard adjust', e && e.code); return false; }
@@ -642,11 +685,12 @@
   // frozen: Dimension 1 after the season start shows the final standings (stored entries only, no live override)
   function merge(bots, real, stat, dim, frozen){
     const cl = C(), meUid = cl && cl.uid;
-    real = real.filter(r => String(r.name).toLowerCase() !== SOLUCKY);   // solucky's row is always the board player's
+    const bossTab = stat === 'bosses';   // no board player for solucky there: the account's own wins show
+    if (!bossTab) real = real.filter(r => String(r.name).toLowerCase() !== SOLUCKY);   // solucky's row is always the board player's
     const names = {}; real.forEach(r => names[r.name.toLowerCase()] = 1);
     let rows = bots.filter(b => !names[b.name.toLowerCase()]).concat(real);
     // my own value: use the live one (fresher than the doc)
-    const meSolucky = !!(cl && String(cl.username).toLowerCase() === SOLUCKY);
+    const meSolucky = !bossTab && !!(cl && String(cl.username).toLowerCase() === SOLUCKY);
     const mine = meUid && !frozen && !meSolucky ? myStats(dim) : null;
     if (frozen && meUid) rows.forEach(r => { if (r.uid === meUid) r.me = true; });
     if (meSolucky) rows.forEach(r => { if (!r.uid && r.name === SOLUCKY) r.me = true; });
@@ -775,10 +819,11 @@
   const INK = '#1b1b1b';
   const g = inner => '<svg viewBox="0 0 40 40"><g stroke="' + INK + '" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">' + inner + '</g></svg>';
   const SWORDS = g('<path d="M8 6l18 18M32 6L14 24" fill="none" stroke-width="5"/><path d="M8 6l18 18M32 6L14 24" fill="none" stroke="#dfe7ee" stroke-width="2.4"/><path d="M22 26l6-6M18 26l-6-6" fill="none"/><path d="M27 28l5 5M13 28l-5 5" fill="none" stroke="#a8693a" stroke-width="4"/>');
+  const BOSS = g('<path d="M13 14C8 13 5 9 6 3c3 4 6 5 10 6M27 14c5-1 8-5 7-11-3 4-6 5-10 6" fill="#c98a4b"/><path d="M10 12c6-4 14-4 20 0l2 12-5 10H13L8 24z" fill="#8a5a34"/><path d="M13 19l6 3-5 3zM27 19l-6 3 5 3z" fill="#ffb02e" stroke-width="1.8"/><path d="M15 29l2.5-2 2.5 2 2.5-2 2.5 2" fill="none" stroke-width="2.4"/>');
   const MEDAL = g('<path d="M20 4l13 5v10c0 9-6 14-13 17C13 33 7 28 7 19V9z" fill="#5fb8ff"/><path d="M20 11l2.7 5.4 6 .9-4.35 4.2 1 5.9L20 24.6l-5.35 2.8 1-5.9-4.35-4.2 6-.9z" fill="#ffd23f" stroke-width="2.2"/>');
   const ICON = st => {
     const I = (TCS.ui && TCS.ui.ICONS) || {};
-    return { wins: SWORDS, logs: I.log, rebirths: I.sprout, acorns: I.acorn, elo: MEDAL }[st] || '';
+    return { wins: SWORDS, logs: I.log, rebirths: I.sprout, acorns: I.acorn, elo: MEDAL, bosses: BOSS }[st] || '';
   };
   const TROPHY = () => ((TCS.ui && TCS.ui.ICONS) || {}).trophy || '🏆';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -852,8 +897,8 @@
     if (!build()) return;
     const my = ++gen;
     const tk = nowTick() + (LB._offset || 0);
-    const stat = tab, elo = stat === 'elo', dim = elo ? liveDim() : viewDim(), frozen = !elo && dim < liveDim();
-    const bots = elo ? eloBoard(tk) : at(tk, dim)[stat];
+    const stat = tab, elo = !!GLOBAL[stat], dim = elo ? liveDim() : viewDim(), frozen = !elo && dim < liveDim();
+    const bots = stat === 'bosses' ? bossBoard(tk) : elo ? eloBoard(tk) : at(tk, dim)[stat];
     const real = await fetchReal(stat, dim);
     if (C()) await Promise.race([watchNames(), new Promise(r => setTimeout(r, 2000))]);
     if (my !== gen) return;
@@ -866,13 +911,13 @@
 
   function render(m, stat, dim, frozen){
     card.dataset.stat = stat; card.dataset.dim = dim;
-    dimBtn.hidden = !seasonOpen() || stat === 'elo';   // one ranked board for both dimensions
+    dimBtn.hidden = !seasonOpen() || !!GLOBAL[stat];   // one ranked board for both dimensions
     const nd = nextDim();
     dimBtn.textContent = DIM_SHORT[nd];
     dimBtn.title = nd < liveDim() ? DIM_NAME[nd] + ' final standings' : DIM_NAME[nd];
     dimBtn.dataset.to = nd;
     card.querySelectorAll('.lb-tab').forEach(b => { const on = b.dataset.stat === stat; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
-    titleEl.innerHTML = '<i>' + ICON(stat) + '</i>' + (stat === 'elo' ? 'Ranked · ' : dim === 3 ? 'Sky Isles · ' : dim === 2 ? (frozen ? 'Shadow Realm final · ' : 'Shadow Realm · ') : frozen ? 'Dimension 1 final · ' : 'Top 50 · ') + TITLES[stat];
+    titleEl.innerHTML = '<i>' + ICON(stat) + '</i>' + (stat === 'elo' ? 'Ranked · ' : stat === 'bosses' ? 'Top 50 · ' : dim === 3 ? 'Sky Isles · ' : dim === 2 ? (frozen ? 'Shadow Realm final · ' : 'Shadow Realm · ') : frozen ? 'Dimension 1 final · ' : 'Top 50 · ') + TITLES[stat];
     // FLIP: remember old positions
     const before = {}; Object.keys(rowEls).forEach(id => { before[id] = rowEls[id].offsetTop; });
     const oldRank = {}; Object.keys(rowEls).forEach(id => oldRank[id] = +rowEls[id].dataset.rank);
@@ -915,9 +960,9 @@
       }
       if (oldRank[r.id] > +el.dataset.rank){ el.classList.remove('up'); void el.offsetWidth; el.classList.add('up'); }
     });
-    if (!m.rows.length){ meEl.hidden = false; meEl.textContent = stat === 'elo' ? 'Ranked just opened - play ranked duels to get on the board!' : dim === 3 ? 'The Sky Isles just opened - be the first on the board!' : dim === 2 ? 'The Shadow Realm just opened - be the first on the board!' : 'No one here yet'; return; }
+    if (!m.rows.length){ meEl.hidden = false; meEl.textContent = stat === 'elo' ? 'Ranked just opened - play ranked duels to get on the board!' : stat === 'bosses' ? 'No boss wins yet - beat the raid boss with friends!' : dim === 3 ? 'The Sky Isles just opened - be the first on the board!' : dim === 2 ? 'The Shadow Realm just opened - be the first on the board!' : 'No one here yet'; return; }
     if (m.me && !m.me.rank && m.me.value > 0){
-      const v = m.me.value, one = v === 1, unit = { wins: one ? 'duel win' : 'duel wins', logs: one ? 'log' : 'logs', rebirths: one ? 'rebirth' : 'rebirths', acorns: one ? 'acorn' : 'acorns', elo: 'Elo' }[stat] || '';
+      const v = m.me.value, one = v === 1, unit = { wins: one ? 'duel win' : 'duel wins', logs: one ? 'log' : 'logs', rebirths: one ? 'rebirth' : 'rebirths', acorns: one ? 'acorn' : 'acorns', elo: 'Elo', bosses: one ? 'boss win' : 'boss wins' }[stat] || '';
       meEl.hidden = false; meEl.textContent = 'You · ' + fmtV(v) + ' ' + unit + ' · not in top 50 yet';
     }
     else meEl.hidden = true;

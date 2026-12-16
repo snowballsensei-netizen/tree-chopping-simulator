@@ -133,7 +133,7 @@ service cloud.firestore {
     function season2Start() { return timestamp.date(2026, 12, 10) + duration.value(2, 'h'); }
     function okBoard(uid) {
       return signedIn()
-        && request.resource.data.keys().hasOnly(['username', 'wins', 'logs', 'rebirths', 'acorns', 'elo', 'at'])
+        && request.resource.data.keys().hasOnly(['username', 'wins', 'logs', 'rebirths', 'acorns', 'elo', 'bosses', 'at'])
         && request.resource.data.keys().hasAll(['username', 'wins', 'logs', 'rebirths', 'acorns', 'at'])
         && request.resource.data.username is string && request.resource.data.username.size() <= 16
         && ((isOwner(uid) && ownsName(request.resource.data.username.lower()))
@@ -142,6 +142,9 @@ service cloud.firestore {
         && num(request.resource.data.logs) && request.resource.data.logs >= 0
         && (resource == null || request.resource.data.wins <= resource.data.wins + 20)
         && (!('elo' in request.resource.data) || (request.resource.data.elo is int && request.resource.data.elo >= 100 && request.resource.data.elo <= 5000))
+        // bosses = raid wins (optional): at most 300 on the first upload (wins from before the board), then +20 per write
+        && (!('bosses' in request.resource.data) || (okInt(request.resource.data.bosses, 100000)
+          && request.resource.data.bosses <= (resource == null ? 300 : resource.data.get('bosses', 280) + 20)))
         && request.resource.data.at == request.time;
     }
     function okInt(v, cap) { return v is int && v >= 0 && v <= cap; }
