@@ -69,7 +69,7 @@ const benign = t => /fonts\.(googleapis|gstatic)\.com|ERR_INTERNET|permission|PE
     const push = n => p.evaluate(async n => { TCS.raid.record().wins = n; TCS.state.save(); const ok = await TCS.leaderboard.push(true);
       const F = TCS.fb.F, s = await F.getDoc(F.doc(F.getFirestore(TCS.fb.app), 'leaderboard3', TCS.cloud.uid)); return { ok, v: s.exists() ? s.data().bosses : 'none' }; }, n);
     let r = await push(0); check('no wins: nothing boss-related stored', r.v === undefined || r.v === 'none', r);
-    r = await push(7); check('raid wins reach the board entry', r.ok && r.v === 7, r);
+    r = await push(250); check('raid wins reach the board entry', r.ok && r.v === 250, r);
     const bad = await p.evaluate(async () => { const F = TCS.fb.F, ref = F.doc(F.getFirestore(TCS.fb.app), 'leaderboard3', TCS.cloud.uid), out = [];
       for (const b of [5000, 7.5, -1, 'x']) try { await F.setDoc(ref, { username: TCS.cloud.username, wins: 0, logs: 0, rebirths: 0, acorns: 0, bosses: b, at: F.serverTimestamp() }); out.push('ok'); } catch (e) { out.push(e.code); } return out; });
     check('rules: jumps, fractions, negatives and text refused', bad.every(x => x === 'permission-denied'), bad);
@@ -83,7 +83,7 @@ const benign = t => /fonts\.(googleapis|gstatic)\.com|ERR_INTERNET|permission|PE
       await q.addInitScript(() => { const N = Date.now; Date.now = () => N() + 864e5; });
       await q.goto(base + '?emu&noac'); await q.waitForFunction(() => window.TCS && TCS.ready && TCS.menu.screen, null, { timeout: 60000 });
       await q.evaluate(() => { TCS.leaderboard.open(); TCS.leaderboard.select('bosses'); });
-      const seen = await q.waitForFunction(n => [...document.querySelectorAll('.lb-row')].some(x => x.textContent.includes(n) && x.querySelector('.lb-val').textContent === '7'), name, { timeout: 15000 }).then(() => true, () => false);
+      const seen = await q.waitForFunction(n => [...document.querySelectorAll('.lb-row')].some(x => x.textContent.includes(n) && x.querySelector('.lb-val').textContent === '250'), name, { timeout: 15000 }).then(() => true, () => false);
       const ui = await q.evaluate(() => ({ title: document.querySelector('.lb-title').textContent, dim: document.querySelector('.lb-dim').hidden, tabs: document.querySelectorAll('.lb-tab').length, over: document.querySelector('.lb-head').scrollWidth - document.querySelector('.lb-head').clientWidth }));
       check(tag + ': Boss Wins tab shows the real player', seen && /Boss Wins/.test(ui.title) && ui.dim && ui.tabs === 6 && ui.over <= 0, { seen, ui });
       await q.waitForTimeout(1500); if (SH) await q.screenshot({ path: path.join(SH, 'boss-' + tag + '.png') });

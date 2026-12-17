@@ -3,7 +3,7 @@
      usernames/{lower} = {uid, username}            (create-only, uniqueness)
      users/{uid} = {username, usernameLower}
      users/{uid}/slots/{0|1|2} = {uid, username, usernameLower, slot, lastSaved, profileName, wood, lifetimeWood, rebirths, speciesIndex, playTime, data: <save JSON string>}
-     users/{uid}/grants/{id} = {slot, amount (+give / -take), kind logs|acorns|rebirths, by, at}  (written by the admin, consumed + deleted by the owner's client)
+     users/{uid}/grants/{id} = {slot, amount (+give / -take), kind logs|acorns|rebirths|wins|bosses|elo, by, at}  (written by the admin, consumed + deleted by the owner's client)
    The game itself still plays from localStorage: each cloud slot is cached under 'tcs_csave_<uid>_<slot>' (see state.key),
    pulled before profile select / play (newer lastSaved wins) and pushed at most every 30 s plus on hide/unload/switch/logout/rebirth.
    API: active, online, uid, username, admin, ready, create(u,p), login(u,p), logout(), syncSlots(), pullSlot(s), flush(),
@@ -243,10 +243,13 @@
   /* ---------- admin grants ---------- */
   let unGrants = null;
   function stopGrants(){ if (unGrants){ try { unGrants(); } catch(e){} unGrants = null; } }
+  // duel wins / boss wins / Elo are stored with slot + 10: a game still open on an older version would not know the kind and
+  // pay it out as logs, so it must not see them (they wait until the player reloads)
+  const STAT_KINDS = ['wins', 'bosses', 'elo'], STAT_SLOT = 10;
   function startGrants(uid, slot){
     stopGrants();
     if (!db) return;
-    const q = F.query(F.collection(db, 'users', uid, 'grants'), F.where('slot', '==', slot));
+    const q = F.query(F.collection(db, 'users', uid, 'grants'), F.where('slot', 'in', [slot, slot + STAT_SLOT]));
     unGrants = F.onSnapshot(q, qs => {
       const S = TCS.state;
       if (!S.loaded || !S.profile || S.profile.slot !== slot || C.uid !== uid) return;
@@ -256,7 +259,7 @@
         // only grants the server has stored: a write from THIS client shows up locally before the rules reject it,
         // so without this a player could "grant" themselves anything
         if (g.metadata.hasPendingWrites) return;
-        const k0 = g.data().kind, amt = num(g.data().amount), kind = k0 === 'acorns' || k0 === 'rebirths' ? k0 : 'logs';
+        const k0 = g.data().kind, amt = num(g.data().amount), kind = S.ADMIN_KINDS.indexOf(k0) >= 0 ? k0 : 'logs';
         if (seen.indexOf(g.id) < 0 && amt){
           if (kind === 'logs' && amt > 0) S.addWood(amt); else S.applyAdmin(S.data, kind, amt);
           got++; seen.push(g.id);
@@ -286,11 +289,11 @@
     rows.sort((a, b) => (b.self - a.self) || a.username.localeCompare(b.username) || a.slot - b.slot);
     return rows;
   };
-  // n > 0 gives, n < 0 takes; kind 'logs' | 'acorns'
+  // n > 0 gives, n < 0 takes; kind: one of state.js ADMIN_KINDS
   C.grant = async function(uid, slot, n, kind){
     if (!db || !C.admin) return false;
     try {
-      await F.addDoc(F.collection(db, 'users', uid, 'grants'), { slot: +slot, amount: n, kind: kind === 'acorns' || kind === 'rebirths' ? kind : 'logs', by: C.uid, at: F.serverTimestamp() });
+      await F.addDoc(F.collection(db, 'users', uid, 'grants'), { slot: +slot + (STAT_KINDS.indexOf(kind) >= 0 ? STAT_SLOT : 0), amount: n, kind: TCS.state.ADMIN_KINDS.indexOf(kind) >= 0 ? kind : 'logs', by: C.uid, at: F.serverTimestamp() });
       return true;
     } catch(e){ console.warn(e); return false; }
   };

@@ -113,6 +113,8 @@
 .adm-kind button{border:0;padding:3px 8px;font-size:16px;background:#fff;color:#fff;-webkit-text-stroke:2px var(--ink);paint-order:stroke fill;font-family:var(--font)}
 .adm-kind button+button{border-left:3px solid var(--ink)}
 .adm-kind button.on{background:#ffd23f}
+.adm-what{display:grid;grid-template-columns:repeat(3,1fr);margin-top:6px}
+.adm-what button{border:0!important;box-shadow:0 0 0 1.5px var(--ink)}
 .ban-len .ban-num{flex:0 1 80px;min-width:0}
 .ban-ac{display:flex;align-items:center;gap:6px;font-size:14px;margin:2px 0;cursor:pointer}
 .ban-ac input{width:18px;height:18px;margin:0}

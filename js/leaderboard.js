@@ -469,7 +469,7 @@
   function db(){ if (!dbRef && fb()) { try { dbRef = fb().F.getFirestore(fb().app); } catch(e){ dbRef = null; } } return dbRef; }
   const n0 = v => (typeof v === 'number' && isFinite(v) && v > 0) ? v : 0;
   // logs = logs held right now (goes down when spent or taken); rebirths / acorns / wins are lifetime totals
-  function eloOf(d){ const m = d && d.mm; return m && (n0(m.rw) + n0(m.rl)) > 0 && n0(m.elo) ? Math.round(m.elo) : 0; }
+  function eloOf(d){ const m = d && d.mm; return m && ((n0(m.rw) + n0(m.rl)) > 0 || m.given) && n0(m.elo) ? Math.round(m.elo) : 0; }
   function statsOf(d){ return d ? { wins: Math.floor(n0(d.duelWins)), logs: n0(d.wood), rebirths: Math.floor(n0(d.stats && d.stats.rebirths)), acorns: Math.floor(n0(d.acornsEarned)) } : null; }
   // per account and dimension: max over the slots this client knows (the cached cloud slots + the live one).
   // dim 1 = slots 0-2 (board 'leaderboard'), dim 2 = slots 3-5 (the Shadow Realm saves, board 'leaderboard2')
@@ -515,10 +515,23 @@
       .then(() => { lastSent = key; clearTimeout(retry); retry = null; return true; }, e => {
         console.warn('leaderboard write', e && e.code);
         if (!retry) retry = setTimeout(() => { retry = null; LB.push(true); }, 120000);   // e.g. offline: try again
+        if (e && e.code === 'permission-denied') return climb(F, d, dim, cl, s);
         return false;
       });
     return pushing;
   };
+  // the rules let duel and boss wins grow by at most 20 an upload. An entry that fell further behind (the admin took wins from
+  // another save, long offline play) climbs in steps of 20 instead of being refused for good; the retry above does the next step
+  async function climb(F, d, dim, cl, s){
+    try {
+      const ref = F.doc(d, COLL(dim), cl.uid), snap = await F.getDoc(ref), h = snap.exists() ? snap.data() : null; if (!h) return false;
+      const next = Object.assign({}, s); next.wins = Math.min(s.wins, n0(h.wins) + 20);
+      if (s.bosses > 0) next.bosses = Math.min(s.bosses, (typeof h.bosses === 'number' ? h.bosses : 280) + 20);
+      if (next.wins === s.wins && next.bosses === s.bosses) return false;   // refused for another reason
+      await F.setDoc(ref, Object.assign({ username: cl.username }, next, { at: F.serverTimestamp() }));
+      return true;
+    } catch(e){ return false; }
+  }
   // while playing: upload at most every 10 min (only when something changed), so the board stays close to live
   const PUSH_MS = 600000;   // Firestore free tier (20K writes/day shared by everyone): the board updates every 10 min while playing
   bus.on('save', () => { if (Date.now() - lastPush >= PUSH_MS) LB.push(); });
@@ -593,6 +606,36 @@
       await F.setDoc(ref, Object.assign({ username: h.username }, clampStats(next), { at: F.serverTimestamp() }));
       return true;
     } catch(e){ console.warn('leaderboard adjust', e && e.code); return false; }
+  };
+  // admin gives / takes duel wins, boss wins or Elo: BEFORE the grant is sent. Raises what the rules let this player upload
+  // (users/{uid}/given/board) and changes their entry right away. Boss wins and Elo count from every save, duel wins only from
+  // the live board's dimension. Resolves false when the server refused.
+  LB.adminStat = async function(uid, kind, n, slot){
+    const cl = C(), d = db(); if (!cl || !cl.admin || !d || !uid) return false;
+    const dim = liveDim(); if (kind === 'wins' && dimOfSlot(slot) !== dim) return true;
+    const F = fb().F, ref = F.doc(d, COLL(dim), uid), capRef = F.doc(d, 'users', uid, 'given', 'board');
+    try {
+      const snap = await F.getDoc(ref);
+      let h = snap.exists() ? snap.data() : null, fresh = null;
+      if (!h){   // not on the board yet: start the entry from the save
+        const v = (await F.getDoc(F.doc(d, 'users', uid, 'slots', String(slot)))).data(); if (!v) return false;
+        let data = null; try { data = JSON.parse(v.data); } catch(e){}
+        fresh = dimOfSlot(slot) === dim && statsOf(data) || { wins: 0, logs: 0, rebirths: 0, acorns: 0 };
+        fresh.elo = eloOf(data); fresh.bosses = Math.floor(n0(data && data.raid && data.raid.wins));
+        h = Object.assign({ username: v.username }, fresh);
+      }
+      const val = kind === 'elo' ? Math.max(100, Math.min(5000, (n0(h.elo) || 400) + n)) : Math.max(0, Math.min(kind === 'wins' ? 1e6 : 1e5, Math.floor(n0(h[kind])) + n));
+      if (n > 0 && kind !== 'elo'){
+        const c = (await F.getDoc(capRef)).data() || {}, top = kind === 'wins' ? 1e6 : 1e5;
+        const cap = { wins: n0(c.wins), bosses: n0(c.bosses) };
+        cap[kind] = Math.min(top, Math.max(cap[kind], Math.floor(n0(h[kind]))) + n);
+        await F.setDoc(capRef, cap);
+      }
+      if (kind === 'elo' && n < 0 && !n0(h.elo)) return true;   // never ranked: nothing on the board to lower
+      if (fresh){ fresh[kind] = val; await F.setDoc(ref, Object.assign({ username: h.username }, clampStats(fresh), { at: F.serverTimestamp() })); }
+      else await F.updateDoc(ref, { [kind]: val, at: F.serverTimestamp() });
+      return true;
+    } catch(e){ console.warn('leaderboard admin stat', e && e.code); return false; }
   };
   bus.on('menuOpen', () => setTimeout(adminBackfill, 2000));
   bus.on('cloudStatus', e => { if (e && e.online) setTimeout(adminBackfill, 2000); });

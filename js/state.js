@@ -462,9 +462,19 @@
       }
       return n;
     },
-    // apply an admin change to save data d: kind 'logs' | 'acorns' | 'rebirths', delta > 0 gives, < 0 takes (never below 0)
+    // apply an admin change to save data d: kind 'logs' | 'acorns' | 'rebirths' | 'wins' (duel wins) | 'bosses' (boss wins) | 'elo', delta > 0 gives, < 0 takes (never below 0)
     applyAdmin(d, kind, delta){
       if (kind === 'rebirths') return S._adminRebirths(d, Math.round(delta));
+      if (kind === 'wins' || kind === 'bosses' || kind === 'elo'){
+        const n0 = (v, z) => typeof v === 'number' && isFinite(v) ? v : z, obj = k => d[k] && typeof d[k] === 'object' ? d[k] : (d[k] = {});
+        delta = Math.round(delta);
+        if (kind === 'wins'){ const was = n0(d.duelWins, 0); d.duelWins = Math.max(0, was + delta); return d.duelWins - was; }
+        if (kind === 'bosses'){ const r = obj('raid'), was = n0(r.wins, 0); r.wins = Math.max(0, was + delta); return r.wins - was; }
+        const m = obj('mm'), was = n0(m.elo, 400);   // ranked Elo (matchmaking.js): starts at 400, the board takes 100..5000
+        m.elo = Math.max(100, Math.min(5000, was + delta)); m.peak = Math.max(n0(m.peak, 400), m.elo);
+        if (delta > 0) m.given = 1;   // on the Elo board even without a ranked match
+        return m.elo - was;
+      }
       if (kind === 'acorns'){
         delta = Math.round(delta);
         if (delta < 0) delta = -Math.min(-delta, d.acorns || 0);
@@ -476,12 +486,14 @@
       }
       return delta;
     },
-    // admin: give (n > 0) or take (n < 0) logs or acorns from a profile
+    ADMIN_KINDS: ['logs', 'acorns', 'rebirths', 'wins', 'bosses', 'elo'],
+    // admin: give (n > 0) or take (n < 0) any of those from a profile
     adminAdjust(username, slot, kind, n){
       if (!S.isAdmin() || !n || !isFinite(n)) return false;
-      kind = kind === 'acorns' || kind === 'rebirths' ? kind : 'logs';
+      kind = S.ADMIN_KINDS.indexOf(kind) >= 0 ? kind : 'logs';
       if (kind !== 'logs'){ n = Math.round(n); if (!n) return false; }
-      if (kind === 'rebirths') n = Math.max(-1000, Math.min(1000, n));
+      const cap = { rebirths: 1000, wins: 1e6, bosses: 1e5, elo: 4900 }[kind];   // the same limits as firestore.rules
+      if (cap) n = Math.max(-cap, Math.min(cap, n));
       const live = TCS.cloud && TCS.cloud.active
         ? (S.profile && username === TCS.cloud.uid && S.profile.slot === slot)
         : (S.profile && S.profile.username.toLowerCase() === String(username).toLowerCase() && S.profile.slot === slot);
@@ -490,6 +502,11 @@
         S.save(); bus.emit('adminGrant', { amount: n, kind }); return true;
       }
       // cloud: username is the target's uid; other players get it through a grant doc their client applies
+      if (TCS.cloud && TCS.cloud.active && (kind === 'wins' || kind === 'bosses' || kind === 'elo')){
+        // the board entry goes first: the player's own upload of the new number is only allowed after it
+        const LB = TCS.leaderboard;
+        return Promise.resolve(LB && LB.adminStat ? LB.adminStat(username, kind, n, slot) : true).then(ok => ok ? TCS.cloud.grant(username, slot, n, kind) : false);
+      }
       if (TCS.cloud && TCS.cloud.active) return TCS.cloud.grant(username, slot, n, kind).then(ok => {
         if (ok && TCS.leaderboard && TCS.leaderboard.adminAdjusted) TCS.leaderboard.adminAdjusted(username, kind, n, slot);
         return ok;

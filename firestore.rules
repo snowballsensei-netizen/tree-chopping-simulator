@@ -62,20 +62,32 @@ service cloud.firestore {
       }
 
       // admin grants: Shiv creates, the owner's client reads (gives/takes logs or acorns) and deletes.
-      // amount > 0 gives, < 0 takes; kind 'logs' (default when missing), 'acorns' or 'rebirths' (whole numbers)
+      // amount > 0 gives, < 0 takes; kind 'logs' (default when missing), 'acorns' or 'rebirths' (whole numbers).
+      // 'wins' (duel wins), 'bosses' (boss wins) and 'elo' use slot + 10, so games on an older version leave them alone
       match /grants/{gid} {
         allow read, delete: if isOwner(uid);
         allow create: if isShiv()
           && request.resource.data.keys().hasOnly(['slot', 'amount', 'kind', 'by', 'at'])
-          && request.resource.data.slot in [0, 1, 2, 3, 4, 5, 6, 7, 8]
+          && (request.resource.data.slot in [0, 1, 2, 3, 4, 5, 6, 7, 8]
+            || (request.resource.data.slot in [10, 11, 12, 13, 14, 15, 16, 17, 18] && request.resource.data.kind in ['wins', 'bosses', 'elo']))
           && num(request.resource.data.amount) && request.resource.data.amount != 0
           && (!('kind' in request.resource.data) || request.resource.data.kind == 'logs'
             || (request.resource.data.kind == 'acorns' && request.resource.data.amount is int)
             || (request.resource.data.kind == 'rebirths' && request.resource.data.amount is int
-                && request.resource.data.amount >= -1000 && request.resource.data.amount <= 1000))
+                && request.resource.data.amount >= -1000 && request.resource.data.amount <= 1000)
+            || (request.resource.data.kind in ['wins', 'bosses', 'elo'] && request.resource.data.slot >= 10 && request.resource.data.amount is int
+                && request.resource.data.amount >= -1000000 && request.resource.data.amount <= 1000000))
           && request.resource.data.by == request.auth.uid
           && request.resource.data.at == request.time;
         allow update: if false;
+      }
+      // given/board = {wins, bosses}: how high the admin's gifts let this player's board numbers go (see okBoard)
+      match /given/{doc} {
+        allow read: if isOwner(uid) || isShiv();
+        allow create, update: if isShiv() && doc == 'board'
+          && request.resource.data.keys().hasOnly(['wins', 'bosses']) && request.resource.data.keys().hasAll(['wins', 'bosses'])
+          && okInt(request.resource.data.wins, 1000000) && okInt(request.resource.data.bosses, 100000);
+        allow delete: if false;
       }
     }
 
@@ -140,13 +152,15 @@ service cloud.firestore {
           || (isShiv() && get(/databases/$(database)/documents/usernames/$(request.resource.data.username.lower())).data.uid == uid))
         && okInt(request.resource.data.wins, 1000000) && okInt(request.resource.data.rebirths, 1000) && okInt(request.resource.data.acorns, 100000000)
         && num(request.resource.data.logs) && request.resource.data.logs >= 0
-        && (resource == null || request.resource.data.wins <= resource.data.wins + 20)
+        && (resource == null || request.resource.data.wins <= resource.data.wins + 20 || isShiv() || request.resource.data.wins <= given(uid).wins + 20)
         && (!('elo' in request.resource.data) || (request.resource.data.elo is int && request.resource.data.elo >= 100 && request.resource.data.elo <= 5000))
         // bosses = raid wins (optional): at most 300 on the first upload (wins from before the board), then +20 per write
         && (!('bosses' in request.resource.data) || (okInt(request.resource.data.bosses, 100000)
-          && request.resource.data.bosses <= (resource == null ? 300 : resource.data.get('bosses', 280) + 20)))
+          && (request.resource.data.bosses <= (resource == null ? 300 : resource.data.get('bosses', 280) + 20)
+            || isShiv() || request.resource.data.bosses <= given(uid).bosses + 20)))
         && request.resource.data.at == request.time;
     }
+    function given(uid) { return get(/databases/$(database)/documents/users/$(uid)/given/board).data; }   // errors (= no) when there were no gifts
     function okInt(v, cap) { return v is int && v >= 0 && v <= cap; }
     // the owner writes their own entry; the admin (Shiv) may backfill anyone's entry from their saves,
     // but only under the username that uid really owns
