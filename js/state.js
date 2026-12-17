@@ -463,7 +463,14 @@
       return n;
     },
     // apply an admin change to save data d: kind 'logs' | 'acorns' | 'rebirths' | 'wins' (duel wins) | 'bosses' (boss wins) | 'elo', delta > 0 gives, < 0 takes (never below 0)
+    // 'pet:<id>': delta = pet levels (0 = not hatched .. PET_MAX)
     applyAdmin(d, kind, delta){
+      if (S.adminPet(kind)){
+        const id = kind.slice(4), p = d.pets && typeof d.pets === 'object' ? d.pets : (d.pets = {}), was = p[id] || 0;
+        p[id] = Math.max(0, Math.min(D.PET_MAX, was + Math.round(delta)));
+        if (!p[id] && d.pet === id) d.pet = null;
+        return p[id] - was;
+      }
       if (kind === 'rebirths') return S._adminRebirths(d, Math.round(delta));
       if (kind === 'wins' || kind === 'bosses' || kind === 'elo'){
         const n0 = (v, z) => typeof v === 'number' && isFinite(v) ? v : z, obj = k => d[k] && typeof d[k] === 'object' ? d[k] : (d[k] = {});
@@ -487,12 +494,16 @@
       return delta;
     },
     ADMIN_KINDS: ['logs', 'acorns', 'rebirths', 'wins', 'bosses', 'elo'],
+    // the pet an admin kind 'pet:<id>' names, or null
+    adminPet(kind){ const k = String(kind); return k.indexOf('pet:') === 0 && [].concat(D.PETS, D.SHADOW_PETS, D.SKY_PETS).find(p => 'pet:' + p.id === k) || null; },
+    adminKind(kind){ return S.ADMIN_KINDS.indexOf(kind) >= 0 || !!S.adminPet(kind); },
     // admin: give (n > 0) or take (n < 0) any of those from a profile
     adminAdjust(username, slot, kind, n){
       if (!S.isAdmin() || !n || !isFinite(n)) return false;
-      kind = S.ADMIN_KINDS.indexOf(kind) >= 0 ? kind : 'logs';
+      kind = S.adminKind(kind) ? kind : 'logs';
+      if (S.adminPet(kind) && !(D.DIMS[S.dimOf(slot)].pets || D.PETS).some(p => 'pet:' + p.id === kind)) return false;   // each dimension has its own pets
       if (kind !== 'logs'){ n = Math.round(n); if (!n) return false; }
-      const cap = { rebirths: 1000, wins: 1e6, bosses: 1e5, elo: 4900 }[kind];   // the same limits as firestore.rules
+      const cap = { rebirths: 1000, wins: 1e6, bosses: 1e5, elo: 4900 }[kind] || (S.adminPet(kind) ? D.PET_MAX : 0);   // the same limits as firestore.rules
       if (cap) n = Math.max(-cap, Math.min(cap, n));
       const live = TCS.cloud && TCS.cloud.active
         ? (S.profile && username === TCS.cloud.uid && S.profile.slot === slot)
@@ -508,7 +519,7 @@
         return Promise.resolve(LB && LB.adminStat ? LB.adminStat(username, kind, n, slot) : true).then(ok => ok ? TCS.cloud.grant(username, slot, n, kind) : false);
       }
       if (TCS.cloud && TCS.cloud.active) return TCS.cloud.grant(username, slot, n, kind).then(ok => {
-        if (ok && TCS.leaderboard && TCS.leaderboard.adminAdjusted) TCS.leaderboard.adminAdjusted(username, kind, n, slot);
+        if (ok && !S.adminPet(kind) && TCS.leaderboard && TCS.leaderboard.adminAdjusted) TCS.leaderboard.adminAdjusted(username, kind, n, slot);
         return ok;
       });
       const k = S.key(username, slot), d = store.getJSON(k, null);

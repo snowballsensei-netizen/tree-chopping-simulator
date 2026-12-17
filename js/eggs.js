@@ -389,6 +389,7 @@
   bus.on('logout', () => { close(); endReveal(); show3d(); });
   bus.on('menuOpen', close);
   bus.on('rebirth', () => setTimeout(show3d, 0));
+  bus.on('adminGrant', () => { show3d(); render(); });   // the admin may have given or taken a pet
   try { TCS.scene.onUpdate(update3d); } catch(e){ console.warn('eggs: no scene update hook', e); }
   setInterval(() => {
     ensureBtn();

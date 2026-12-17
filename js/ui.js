@@ -450,7 +450,8 @@
         '<select class="adm-target"></select>' +
         '<div class="adm-row"><input class="adm-amt" type="text" inputmode="decimal" placeholder="AMOUNT (E.G. 5000 OR 2.5M)"></div>' +
         '<div class="adm-kind adm-what"><button data-v="logs" class="on">LOGS</button><button data-v="acorns">ACORNS</button><button data-v="rebirths">REBIRTHS</button>' +
-          '<button data-v="wins">DUEL WINS</button><button data-v="bosses">BOSS WINS</button><button data-v="elo">ELO</button></div>' +
+          '<button data-v="wins">DUEL WINS</button><button data-v="bosses">BOSS WINS</button><button data-v="elo">ELO</button><button data-v="pet">PETS</button></div>' +
+        '<select class="adm-target adm-pet" hidden></select>' +
         '<div class="set-btns"><button class="btn b-give">GIVE</button><button class="btn red b-take">TAKE</button></div>' +
         '<div class="adm-msg outlined outlined-sm"></div>' +
         '<div class="sec-title outlined">BAN</div>' +
@@ -494,11 +495,21 @@
       const b = e.target.closest('button'); if (!b) return;
       st.admKind = b.dataset.v; kindSeg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
     });
+    // PETS: pick one of the pets of the chosen save's dimension; the amount is levels (empty = 1)
+    st.admPet = p.querySelector('.adm-pet');
+    const syncPet = st.admSyncPet = () => {
+      const on = st.admKind === 'pet', slot = +(st.admTarget.value || '').split('|')[1] || 0, keep = st.admPet.value, dm = S().dimOf(slot);
+      st.admPet.hidden = !on; st.admAmt.placeholder = on ? 'LEVELS (1 TO 5)' : 'AMOUNT (E.G. 5000 OR 2.5M)';
+      if (st.admPet._dm !== dm){ st.admPet._dm = dm; st.admPet.innerHTML = (D.DIMS[dm].pets || D.PETS).map(x => '<option value="' + x.id + '">' + esc(x.name) + '</option>').join(''); st.admPet.value = keep; if (!st.admPet.value) st.admPet.selectedIndex = 0; }
+    };
+    st.admTarget.addEventListener('change', syncPet); kindSeg.addEventListener('click', syncPet);
     const adminDo = sign => {
       const s = S(); if (!s.isAdmin()) return;
       let n = parseAmount(st.admAmt.value);
-      const kind = st.admKind, one = Math.round(n) === 1;
-      const unit = { acorns: 'ACORNS', rebirths: one ? 'REBIRTH' : 'REBIRTHS', wins: one ? 'DUEL WIN' : 'DUEL WINS', bosses: one ? 'BOSS WIN' : 'BOSS WINS', elo: 'ELO' }[kind] || 'LOGS';
+      const pet = st.admKind === 'pet' ? S().adminPet('pet:' + st.admPet.value) : null, kind = pet ? 'pet:' + pet.id : st.admKind;
+      if (pet) n = Math.min(D.PET_MAX, st.admAmt.value.trim() ? n : 1);
+      const one = Math.round(n) === 1;
+      const unit = { acorns: 'ACORNS', rebirths: one ? 'REBIRTH' : 'REBIRTHS', wins: one ? 'DUEL WIN' : 'DUEL WINS', bosses: one ? 'BOSS WIN' : 'BOSS WINS', elo: 'ELO' }[kind] || (pet ? pet.name.toUpperCase() + (one ? ' LEVEL' : ' LEVELS') : 'LOGS');
       if (kind !== 'logs') n = Math.round(n);
       const [u, slot] = (st.admTarget.value || '').split('|');
       if (!u){ st.admMsg.textContent = 'PICK A PLAYER'; return; }
@@ -618,6 +629,7 @@
         '<option value="' + esc(t.key || t.username) + '|' + t.slot + '">' + (t.self ? 'ME' : esc(t.username)) + ' - ' + esc(t.name) +
         ' (' + U.fmt(Math.floor(t.wood)) + ')</option>').join('');
       if (keep && [...st.admTarget.options].some(o => o.value === keep)) st.admTarget.value = keep;
+      if (st.admSyncPet) st.admSyncPet();
     });
   }
   function dnWait(ms){ const h = Math.ceil(ms / 3600000); return h >= 24 ? Math.floor(h / 24) + 'D ' + (h % 24) + 'H' : h + 'H'; }

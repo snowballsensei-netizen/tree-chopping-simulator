@@ -125,18 +125,39 @@ const benign = t => /fonts\.(googleapis|gstatic)\.com|ERR_INTERNET|permission|PE
       await new Promise(r => setTimeout(r, 1500)); const F = TCS.fb.F, v = (await F.getDoc(F.doc(F.getFirestore(TCS.fb.app), 'leaderboard3', TCS.cloud.uid))).data(); return { d: S.data.duelWins, b: v.bosses, e: v.elo }; });
     check('gifts to yourself', own.d === 40 && own.b === 777 && own.e === 450, own);
 
+    // pets: levels 0..5, only pets of that save's dimension, the pet shows up in the running game
+    const pet = id => b.evaluate(id => ({ l: (TCS.state.data.pets || {})[id] || 0, mult: TCS.state.petMult(), wood: TCS.state.data.wood }), id);
+    const p0 = await pet('phoenix');
+    check('give a Phoenix', await give('pet:phoenix', 2) && await until(() => TCS.state.data.pets.phoenix === 2), await pet('phoenix'));
+    const p1 = await pet('phoenix'); check('it boosts logs and pays no logs', p1.mult > p0.mult && p1.wood - p0.wood < 400, { p0, p1 });
+    await give('pet:phoenix', 5); check('stops at level 5', await until(() => TCS.state.data.pets.phoenix === 5));
+    await give('pet:phoenix', -5); check('taken away', await until(() => TCS.state.data.pets.phoenix === 0));
+    check('pets of another dimension refused', await give('pet:skywhale', 1) === false && await give('pet:nope', 1).then(() => b.evaluate(() => !('nope' in TCS.state.data.pets))));
+    const PR = await z.evaluate(async u => { const F = TCS.fb.F, db = F.getFirestore(TCS.fb.app), out = [];
+      for (const [slot, kind, amount] of [[0, 'pet:fox', 1], [10, 'pet:fox', 1], [20, 'pet:fox', 99], [20, 'wins', 5], [0, 'zzz', 5], [20, 5, 1]]) try { await F.addDoc(F.collection(db, 'users', u, 'grants'), { slot, amount, kind, by: TCS.cloud.uid, at: F.serverTimestamp() }); out.push('ok'); } catch (e) { out.push(e.code); } return out; }, uid);
+    check('rules: malformed gifts refused', PR.every(x => x === 'permission-denied'), PR);
+    const PB = await b.evaluate(async () => { const F = TCS.fb.F, db = F.getFirestore(TCS.fb.app), u = TCS.cloud.uid; try { await F.addDoc(F.collection(db, 'users', u, 'grants'), { slot: 20, amount: 1, kind: 'pet:griffin', by: u, at: F.serverTimestamp() }); return 'ok'; } catch (e) { return e.code; } });
+    check('rules: players cannot gift themselves a pet', PB === 'permission-denied', PB);
+    const le = await entry(); check('pets leave wins and Elo on the board alone', le.wins === 0 && le.elo === 400, le);
+
     // the panel itself
     for (const [w, h, tag] of [[1280, 720, 'desktop'], [390, 844, 'phone']]) {
       await z.setViewportSize({ width: w, height: h });
       await z.evaluate(() => TCS.ui.openPanel ? TCS.ui.openPanel('settings') : TCS.ui.open('settings')); await z.waitForTimeout(800);
       await z.evaluate(() => document.querySelector('.adm-what').scrollIntoView({ block: 'center' }));
       const fit = await z.evaluate(() => [...document.querySelectorAll('.adm-what button')].map(x => x.scrollWidth - x.clientWidth));
-      check(tag + ': six choices fit', fit.length === 6 && fit.every(x => x <= 0), fit);
+      check(tag + ': seven choices fit', fit.length === 7 && fit.every(x => x <= 0), fit);
+      await z.click('.adm-what [data-v=pet]'); await z.waitForTimeout(200);
       if (SH) await z.screenshot({ path: path.join(SH, 'adm-' + tag + '.png') });
     }
     await z.evaluate(u => { const t = document.querySelector('.adm-target'); t.value = u + '|0'; }, uid);
     await z.click('.adm-what [data-v=bosses]'); await z.fill('.adm-amt', '1'); await z.click('.b-give');
     check('GIVE button', await z.waitForFunction(() => document.querySelector('.adm-msg').textContent === 'GAVE 1 BOSS WIN', null, { timeout: 8000 }).then(() => true, () => false), await z.evaluate(() => document.querySelector('.adm-msg').textContent));
+    const msg = t => z.waitForFunction(t => document.querySelector('.adm-msg').textContent === t, t, { timeout: 8000 }).then(() => true, () => false);
+    await z.click('.adm-what [data-v=pet]'); await z.selectOption('.adm-pet', 'griffin'); await z.fill('.adm-amt', ''); await z.click('.b-give');
+    check('GIVE a pet from the panel (empty amount = 1 level)', await msg('GAVE 1 GRIFFIN LEVEL') && await until(() => TCS.state.data.pets.griffin === 1));
+    const opts = await z.evaluate(() => { const t = document.querySelector('.adm-target'), o = document.createElement('option'); o.value = 'x|6'; t.appendChild(o); t.value = 'x|6'; t.dispatchEvent(new Event('change')); return [...document.querySelectorAll('.adm-pet option')].map(x => x.value).join(); });
+    check('a Sky save lists the Sky pets', opts === 'cloudbunny,kitebird,griffchick,skywhale,sunsprite', opts);
     check('no page errors', errs.length === 0, errs.slice(0, 4));
   } catch (e) { console.error(e); check('ran', false); }
   await browser.close(); srv.close();

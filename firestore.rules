@@ -63,20 +63,24 @@ service cloud.firestore {
 
       // admin grants: Shiv creates, the owner's client reads (gives/takes logs or acorns) and deletes.
       // amount > 0 gives, < 0 takes; kind 'logs' (default when missing), 'acorns' or 'rebirths' (whole numbers).
-      // 'wins' (duel wins), 'bosses' (boss wins) and 'elo' use slot + 10, so games on an older version leave them alone
+      // 'wins' (duel wins), 'bosses' (boss wins) and 'elo' use slot + 10, so games on an older version leave them alone.
+      // 'pet:<id>' (pet levels) uses slot + 20 for the same reason
       match /grants/{gid} {
         allow read, delete: if isOwner(uid);
         allow create: if isShiv()
           && request.resource.data.keys().hasOnly(['slot', 'amount', 'kind', 'by', 'at'])
           && (request.resource.data.slot in [0, 1, 2, 3, 4, 5, 6, 7, 8]
-            || (request.resource.data.slot in [10, 11, 12, 13, 14, 15, 16, 17, 18] && request.resource.data.kind in ['wins', 'bosses', 'elo']))
+            || (request.resource.data.slot in [10, 11, 12, 13, 14, 15, 16, 17, 18] && request.resource.data.kind in ['wins', 'bosses', 'elo'])
+            || (request.resource.data.slot in [20, 21, 22, 23, 24, 25, 26, 27, 28] && request.resource.data.kind.matches('pet:[a-z]+')))
           && num(request.resource.data.amount) && request.resource.data.amount != 0
           && (!('kind' in request.resource.data) || request.resource.data.kind == 'logs'
             || (request.resource.data.kind == 'acorns' && request.resource.data.amount is int)
             || (request.resource.data.kind == 'rebirths' && request.resource.data.amount is int
                 && request.resource.data.amount >= -1000 && request.resource.data.amount <= 1000)
-            || (request.resource.data.kind in ['wins', 'bosses', 'elo'] && request.resource.data.slot >= 10 && request.resource.data.amount is int
-                && request.resource.data.amount >= -1000000 && request.resource.data.amount <= 1000000))
+            || (request.resource.data.kind in ['wins', 'bosses', 'elo'] && request.resource.data.slot >= 10 && request.resource.data.slot <= 18 && request.resource.data.amount is int
+                && request.resource.data.amount >= -1000000 && request.resource.data.amount <= 1000000)
+            || (request.resource.data.kind is string && request.resource.data.kind.matches('pet:[a-z]+') && request.resource.data.slot >= 20
+                && request.resource.data.amount is int && request.resource.data.amount >= -5 && request.resource.data.amount <= 5))
           && request.resource.data.by == request.auth.uid
           && request.resource.data.at == request.time;
         allow update: if false;
